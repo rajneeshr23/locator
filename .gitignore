@@ -74,3 +74,6 @@ logs/
 *.log
 tmp/
 *.pid
+
+.env
+!.env.example
