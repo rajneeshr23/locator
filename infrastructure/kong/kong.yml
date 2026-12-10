@@ -1,0 +1,40 @@
+# Kong Gateway Declarative Configuration (DB-less Mode)
+# Format reference: https://docs.konghq.com/gateway/latest/production/deployment-topologies/db-less-and-declarative-config/
+#
+# Service routes, RS256 JWT consumer public keys, and endpoint-specific policies
+# are added incrementally as each microservice is implemented (starting in Phase 2).
+
+_format_version: "3.0"
+_transform: true
+
+plugins:
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-Id
+      generator: uuid#counter
+      echo_downstream: true
+
+  - name: cors
+    config:
+      origins:
+        - "http://localhost:3000"
+        - "http://localhost:8080"
+        - "http://localhost:19006"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Authorization
+        - Content-Type
+        - X-Correlation-Id
+        - Idempotency-Key
+      exposed_headers:
+        - X-Correlation-Id
+      credentials: true
+      max_age: 3600
+
+services: []

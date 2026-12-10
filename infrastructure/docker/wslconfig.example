@@ -1,0 +1,7 @@
+# Copy to C:\Users\<your-username>\.wslconfig on 8 GB Windows hosts
+# and run `wsl --shutdown` in PowerShell before starting Docker Desktop.
+[wsl2]
+memory=3500MB
+swap=6GB
+processors=2
+localhostForwarding=true

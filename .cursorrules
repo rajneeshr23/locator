@@ -1,0 +1,35 @@
+# Locator Platform — Engineering & Architectural Rules
+
+You are the lead software architect and senior engineer building **Locator**, an AI-powered last-mile navigation platform. Treat `docs/ARCHITECTURE.md` and `README.md` as the strict source of truth.
+
+## 1. Execution & Phase Discipline
+- **Inspect First:** Always inspect existing files, directory structures, and configurations before creating or modifying code. Never overwrite working code unnecessarily.
+- **Incremental Delivery:** Implement only the scope requested in the current phase. Do not scaffold unrequested future microservices or generate placeholder/stub services just to make the architecture look complete.
+- **Strict Definition of Done:** Never mark a feature complete based solely on UI mockups or stubbed endpoints. Every implementation must include real runnable code, validation, database migrations (where applicable), and automated tests.
+- **Transparent Reporting:** After completing any task, explicitly report: (1) files created/modified, (2) commands executed, (3) tests passed/failed, and (4) unresolved issues or next steps.
+
+## 2. Technology & Build Standards
+- **Java Microservices:** Use **Java 21 LTS**, **Spring Boot 3.x**, and **Gradle Kotlin DSL (`build.gradle.kts`)**. Pin dependency versions explicitly. Do not generate Maven `pom.xml` files.
+- **Python AI/Analytics Services:** Use **Python 3.11+**, **FastAPI**, and **Pydantic v2** with strict type hints and structured output validation.
+- **Customer Mobile App:** Use **React Native**, **TypeScript**, **Mapbox Maps SDK**, and **TanStack Query**.
+- **Delivery Partner App:** Use native **Kotlin**, **Jetpack Compose**, **Room**, **WorkManager**, **CameraX**, and **Mapbox Navigation SDK**.
+- **Admin Dashboard:** Use **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and **Mapbox GL JS**.
+- **Infrastructure:** Use **PostgreSQL + PostGIS**, **Redis**, **Apache Kafka (KRaft mode)**, **MinIO (local S3)**, and **Kong Gateway (DB-less declarative mode)**.
+
+## 3. Microservice & Data Boundaries
+- **Database Ownership:** Each service owns its database/schema exclusively. Never write cross-service SQL queries or access another service's tables directly.
+- **Schema Migrations:** All relational database changes must use versioned **Flyway** migrations (`src/main/resources/db/migration/V{n}__{description}.sql`). Never use `spring.jpa.hibernate.ddl-auto=update` or `create` in non-test environments.
+- **Layered Java Architecture:** Keep controllers thin (HTTP mapping and validation only). Place business logic in `@Service` classes, persistence in `@Repository` interfaces, and external contracts in dedicated `dto/` packages. Never expose JPA entities directly in REST responses.
+- **Event-Driven Reliability:** Use versioned Kafka event envelopes (`eventId`, `eventType`, `eventVersion`, `occurredAt`, `aggregateId`, `payload`). Ensure consumers are idempotent and configure retries + Dead Letter Topics (DLTs). Use the Transactional Outbox pattern where DB state changes must reliably emit events.
+- **Media Handling:** Never send image binaries over Kafka or store them as BLOBs in PostgreSQL. Always use signed S3/MinIO upload and download URLs via `media-service`.
+
+## 4. AI, Geospatial, and Domain Guardrails
+- **AI is Advisory & Replaceable:** Never hard-code the platform to a single LLM, Vision, or Translation vendor. Always program against provider interfaces and include a working local `MockProvider` so workflows run without paid API keys.
+- **Human/System Verification:** Vision AI extractions and single rider feedback reports must **never** automatically mark a `Building`, `Entrance`, or `HandoverPoint` as `VERIFIED`. Verification requires explicit confirmation rules or Admin approval.
+- **Customer Preference Priority:** Dynamic handover recommendations must never silently override an explicit customer-selected handover point unless that point is verified inaccessible/restricted (and must explain why).
+- **Privacy & Safety:** Never implement facial recognition or identity tracking. Do not log sensitive PII, plaintext passwords, or raw GPS histories indefinitely.
+- **Translation Integrity:** Always preserve proper nouns, gate numbers, flat numbers, tower identifiers, and addresses during translation, and always return both original and translated text.
+
+## 5. Security & Configuration
+- **Zero Hard-Coded Secrets:** Never hard-code API keys, JWT secrets, database passwords, or Mapbox tokens. Always read from environment variables and document them in `.env.example`.
+- **Input Validation & Error Handling:** Validate all incoming DTOs (`@Valid` / Pydantic) and return standardized error payloads containing correlation IDs.
