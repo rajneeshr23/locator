@@ -1,0 +1,264 @@
+openapi: 3.1.0
+info:
+  title: Locator Identity Service API
+  version: 1.0.0
+  description: Registration, authentication, token lifecycle, and user profile APIs.
+servers:
+  - url: /api/v1
+
+paths:
+  /auth/register:
+    post:
+      operationId: registerUser
+      summary: Register a new user account
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+        "409":
+          $ref: "./common/components.yaml#/components/responses/Conflict"
+
+  /auth/login:
+    post:
+      operationId: loginUser
+      summary: Authenticate user with email/phone and password
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      summary: Exchange a valid refresh token for a new access/refresh pair
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+
+  /auth/logout:
+    post:
+      operationId: logoutUser
+      summary: Revoke the caller's refresh token
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "204":
+          description: Logged out successfully
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+
+  /users/me:
+    get:
+      operationId: getCurrentUserProfile
+      summary: Retrieve authenticated user profile
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+    patch:
+      operationId: updateCurrentUserProfile
+      summary: Update authenticated user name or preferred language
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+        - role
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          maxLength: 20
+          nullable: true
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        role:
+          $ref: "./common/components.yaml#/components/schemas/UserRole"
+        preferredLanguage:
+          type: string
+          default: en
+          minLength: 2
+          maxLength: 10
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        preferredLanguage:
+          type: string
+          minLength: 2
+          maxLength: 10
+
+    UserProfileResponse:
+      type: object
+      required:
+        - id
+        - name
+        - email
+        - role
+        - preferredLanguage
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          nullable: true
+        role:
+          $ref: "./common/components.yaml#/components/schemas/UserRole"
+        preferredLanguage:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AuthResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresInSeconds
+        - user
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresInSeconds:
+          type: integer
+          format: int64
+        user:
+          $ref: "#/components/schemas/UserProfileResponse"

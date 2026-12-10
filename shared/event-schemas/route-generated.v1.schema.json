@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/route-generated.v1.schema.json",
+  "title": "RouteGeneratedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "RouteGenerated" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "routeId",
+            "deliveryId",
+            "provider",
+            "distanceMeters",
+            "durationSeconds",
+            "generatedAt"
+          ],
+          "properties": {
+            "routeId": { "type": "string", "format": "uuid" },
+            "deliveryId": { "type": "string", "format": "uuid" },
+            "targetEntranceId": { "type": ["string", "null"], "format": "uuid" },
+            "targetHandoverPointId": { "type": ["string", "null"], "format": "uuid" },
+            "provider": { "type": "string", "minLength": 1 },
+            "distanceMeters": { "type": "number", "minimum": 0 },
+            "durationSeconds": { "type": "integer", "minimum": 0 },
+            "generatedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

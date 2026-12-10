@@ -14,6 +14,7 @@ protobufPlugin = "0.9.4"
 mapstruct = "1.6.3"
 testcontainers = "1.20.4"
 junit = "5.11.4"
+junitPlatform = "1.11.4"
 awsSdkS3 = "2.30.15"
 
 # Mobile / Android (Delivery Partner App - Phase 5+)
@@ -67,6 +68,7 @@ grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 
 # Testing
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
 testcontainers-bom = { module = "org.testcontainers:testcontainers-bom", version.ref = "testcontainers" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql" }

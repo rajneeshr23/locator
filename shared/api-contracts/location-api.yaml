@@ -1,0 +1,141 @@
+openapi: 3.1.0
+info:
+  title: Locator Location Service API
+  version: 1.0.0
+  description: Delivery partner location update ingestion, estimation metadata, and live delivery tracking.
+servers:
+  - url: /api/v1
+
+paths:
+  /locations/updates:
+    post:
+      operationId: submitLocationUpdates
+      summary: Submit batched or single delivery partner location observations
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocationUpdateBatchRequest"
+      responses:
+        "202":
+          description: Observations accepted for estimation and live state update
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationEstimateResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /deliveries/{id}/live-location:
+    get:
+      operationId: getDeliveryLiveLocation
+      summary: Retrieve the latest estimated location and confidence for an active delivery
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Latest estimated location
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationEstimateResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    LocationSource:
+      type: string
+      enum:
+        - GNSS
+        - FUSED
+        - DEAD_RECKONING
+        - MAP_MATCHED
+
+    LocationObservationInput:
+      type: object
+      required:
+        - coordinate
+        - recordedAt
+      properties:
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        speedMps:
+          type: number
+          format: double
+          minimum: 0
+          nullable: true
+        bearingDegrees:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 360
+          nullable: true
+        source:
+          $ref: "#/components/schemas/LocationSource"
+          default: FUSED
+        recordedAt:
+          type: string
+          format: date-time
+
+    LocationUpdateBatchRequest:
+      type: object
+      required:
+        - deliveryId
+        - observations
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        observations:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/LocationObservationInput"
+
+    LocationEstimateResponse:
+      type: object
+      required:
+        - deliveryId
+        - deliveryPartnerId
+        - estimatedCoordinate
+        - confidenceScore
+        - source
+        - recordedAt
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        deliveryPartnerId:
+          type: string
+          format: uuid
+        estimatedCoordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        confidenceScore:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        source:
+          $ref: "#/components/schemas/LocationSource"
+        recordedAt:
+          type: string
+          format: date-time

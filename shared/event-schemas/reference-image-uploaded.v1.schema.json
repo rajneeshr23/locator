@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/reference-image-uploaded.v1.schema.json",
+  "title": "ReferenceImageUploadedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "ReferenceImageUploaded" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "imageId",
+            "ownerId",
+            "storageKey",
+            "contentType",
+            "uploadedAt"
+          ],
+          "properties": {
+            "imageId": { "type": "string", "format": "uuid" },
+            "ownerId": { "type": "string", "format": "uuid" },
+            "destinationId": { "type": ["string", "null"], "format": "uuid" },
+            "entranceId": { "type": ["string", "null"], "format": "uuid" },
+            "handoverPointId": { "type": ["string", "null"], "format": "uuid" },
+            "storageKey": { "type": "string", "minLength": 1 },
+            "contentType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+            "uploadedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

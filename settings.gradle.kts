@@ -15,7 +15,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "locator"
 
-// Modules are registered here incrementally as each phase is implemented.
+include(":shared:protobuf")
+include(":shared:common-java")
+
+// Microservices and apps are registered incrementally as each phase is implemented.
 // Example upcoming modules:
-// include(":shared:common-java")
 // include(":services:identity-service")

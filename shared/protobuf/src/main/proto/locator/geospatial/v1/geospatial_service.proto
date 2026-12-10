@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package locator.geospatial.v1;
+
+import "locator/common/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "com.locator.proto.geospatial.v1";
+option java_outer_classname = "GeospatialServiceProto";
+
+service GeospatialQueryService {
+  rpc GetBuilding(GetBuildingRequest) returns (BuildingDto);
+  rpc GetEntrance(GetEntranceRequest) returns (EntranceDto);
+  rpc FindNearbyEntrances(NearbyQueryRequest) returns (NearbyEntrancesResponse);
+  rpc FindNearbyHandoverPoints(NearbyQueryRequest) returns (NearbyHandoverPointsResponse);
+  rpc CheckGeofence(GeofenceCheckRequest) returns (GeofenceCheckResponse);
+}
+
+message GetBuildingRequest {
+  string building_id = 1;
+}
+
+message GetEntranceRequest {
+  string entrance_id = 1;
+}
+
+message NearbyQueryRequest {
+  locator.common.v1.Coordinate coordinate = 1;
+  int32 radius_meters = 2;
+  int32 limit = 3;
+}
+
+message BuildingDto {
+  string id = 1;
+  string name = 2;
+  string address = 3;
+  string category = 4;
+  locator.common.v1.Coordinate centroid = 5;
+  locator.common.v1.VerificationStatus verification_status = 6;
+}
+
+message EntranceDto {
+  string id = 1;
+  string building_id = 2;
+  string name = 3;
+  string entrance_type = 4;
+  locator.common.v1.Coordinate coordinate = 5;
+  locator.common.v1.VerificationStatus verification_status = 6;
+  double confidence_score = 7;
+  optional double distance_meters = 8;
+  bool restricted = 9;
+}
+
+message HandoverPointDto {
+  string id = 1;
+  string building_id = 2;
+  string name = 3;
+  string point_type = 4;
+  locator.common.v1.Coordinate coordinate = 5;
+  locator.common.v1.VerificationStatus verification_status = 6;
+  double confidence_score = 7;
+  optional double distance_meters = 8;
+  bool accessible = 9;
+  string navigation_instructions = 10;
+}
+
+message NearbyEntrancesResponse {
+  repeated EntranceDto entrances = 1;
+}
+
+message NearbyHandoverPointsResponse {
+  repeated HandoverPointDto handover_points = 1;
+}
+
+message GeofenceCheckRequest {
+  string building_id = 1;
+  locator.common.v1.Coordinate coordinate = 2;
+  double radius_meters = 3;
+}
+
+message GeofenceCheckResponse {
+  bool inside_boundary = 1;
+  bool within_radius = 2;
+  double distance_meters = 3;
+}

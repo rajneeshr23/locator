@@ -1,0 +1,244 @@
+openapi: 3.1.0
+info:
+  title: Locator Communication and Translation API
+  version: 1.0.0
+  description: Multilingual delivery messaging and provider-independent text/speech translation APIs.
+servers:
+  - url: /api/v1
+
+paths:
+  /messages:
+    post:
+      operationId: sendMessage
+      summary: Send a message in a delivery conversation and trigger translation when languages differ
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
+      responses:
+        "201":
+          description: Message accepted and stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /conversations/{id}/messages:
+    get:
+      operationId: listConversationMessages
+      summary: Retrieve paginated messages (with both original and translated text) for a conversation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "./common/components.yaml#/components/parameters/PageParam"
+        - $ref: "./common/components.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: Paginated conversation messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePageResponse"
+
+  /translation/text:
+    post:
+      operationId: translateText
+      summary: Translate text while preserving gate, flat, tower, and landmark identifiers
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TextTranslationRequest"
+      responses:
+        "200":
+          description: Translated text alongside original text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextTranslationResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /translation/speech:
+    post:
+      operationId: translateSpeech
+      summary: Transcribe and translate short delivery voice instructions without retaining raw audio
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - audio
+                - targetLanguage
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                sourceLanguage:
+                  type: string
+                  nullable: true
+                targetLanguage:
+                  type: string
+      responses:
+        "200":
+          description: Transcribed and translated text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextTranslationResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    SendMessageRequest:
+      type: object
+      required:
+        - conversationId
+        - deliveryId
+        - originalText
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        deliveryId:
+          type: string
+          format: uuid
+        originalText:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        sourceLanguage:
+          type: string
+          nullable: true
+        targetLanguage:
+          type: string
+          nullable: true
+        templateKey:
+          type: string
+          nullable: true
+
+    MessageResponse:
+      type: object
+      required:
+        - id
+        - conversationId
+        - senderId
+        - originalText
+        - deliveryStatus
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        senderId:
+          type: string
+          format: uuid
+        originalText:
+          type: string
+        sourceLanguage:
+          type: string
+          nullable: true
+        translatedText:
+          type: string
+          nullable: true
+        targetLanguage:
+          type: string
+          nullable: true
+        deliveryStatus:
+          type: string
+          enum: [SENT, DELIVERED, READ, TRANSLATION_FAILED]
+        createdAt:
+          type: string
+          format: date-time
+
+    MessagePageResponse:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageResponse"
+        pagination:
+          $ref: "./common/components.yaml#/components/schemas/PageMetadata"
+
+    TextTranslationRequest:
+      type: object
+      required:
+        - text
+        - targetLanguage
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        sourceLanguage:
+          type: string
+          nullable: true
+        targetLanguage:
+          type: string
+        preserveEntities:
+          type: array
+          items:
+            type: string
+          default: []
+
+    TextTranslationResponse:
+      type: object
+      required:
+        - originalText
+        - translatedText
+        - detectedSourceLanguage
+        - targetLanguage
+        - provider
+      properties:
+        originalText:
+          type: string
+        translatedText:
+          type: string
+        detectedSourceLanguage:
+          type: string
+        targetLanguage:
+          type: string
+        provider:
+          type: string
+        preservedEntities:
+          type: array
+          items:
+            type: string

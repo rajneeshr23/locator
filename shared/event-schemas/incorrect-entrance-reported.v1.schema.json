@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/incorrect-entrance-reported.v1.schema.json",
+  "title": "IncorrectEntranceReportedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "IncorrectEntranceReported" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reportId",
+            "reporterId",
+            "reportType",
+            "status",
+            "reportedAt"
+          ],
+          "properties": {
+            "reportId": { "type": "string", "format": "uuid" },
+            "reporterId": { "type": "string", "format": "uuid" },
+            "deliveryId": { "type": ["string", "null"], "format": "uuid" },
+            "buildingId": { "type": ["string", "null"], "format": "uuid" },
+            "entranceId": { "type": ["string", "null"], "format": "uuid" },
+            "reportType": { "type": "string", "minLength": 1 },
+            "status": { "type": "string", "const": "PENDING_REVIEW" },
+            "reportedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

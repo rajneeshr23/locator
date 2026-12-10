@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/handover-point-selected.v1.schema.json",
+  "title": "HandoverPointSelectedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "HandoverPointSelected" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deliveryId",
+            "destinationId",
+            "handoverPointId",
+            "selectedByUserId",
+            "selectedAt"
+          ],
+          "properties": {
+            "deliveryId": { "type": "string", "format": "uuid" },
+            "destinationId": { "type": "string", "format": "uuid" },
+            "handoverPointId": { "type": "string", "format": "uuid" },
+            "selectedByUserId": { "type": "string", "format": "uuid" },
+            "overrideCustomerPreference": { "type": "boolean" },
+            "selectedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

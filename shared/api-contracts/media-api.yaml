@@ -1,0 +1,210 @@
+openapi: 3.1.0
+info:
+  title: Locator Media Service API
+  version: 1.0.0
+  description: Signed S3/MinIO upload/download URL issuance, file validation, and reference photograph metadata.
+servers:
+  - url: /api/v1
+
+paths:
+  /media/upload-url:
+    post:
+      operationId: createMediaUploadUrl
+      summary: Issue a short-lived signed upload URL for a reference photograph
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUploadUrlRequest"
+      responses:
+        "201":
+          description: Signed upload URL issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /media/{id}/complete:
+    post:
+      operationId: completeMediaUpload
+      summary: Finalize an uploaded object, validate magic bytes, and emit ReferenceImageUploaded
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Upload verified and finalized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaMetadataResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /media/{id}:
+    get:
+      operationId: getMediaDownloadDetails
+      summary: Retrieve authorized metadata and signed download URL for an image
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Media metadata and signed download URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaMetadataResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+    delete:
+      operationId: deleteMedia
+      summary: Delete a reference photograph owned by the caller or administrator
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Media deleted
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    ImageAnalysisStatus:
+      type: string
+      enum: [PENDING, PROCESSING, COMPLETED, FAILED]
+
+    CreateUploadUrlRequest:
+      type: object
+      required:
+        - contentType
+        - fileSizeBytes
+      properties:
+        destinationId:
+          type: string
+          format: uuid
+          nullable: true
+        entranceId:
+          type: string
+          format: uuid
+          nullable: true
+        handoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        fileSizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10485760
+
+    UploadUrlResponse:
+      type: object
+      required:
+        - mediaId
+        - uploadUrl
+        - storageKey
+        - expiresAt
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+        uploadUrl:
+          type: string
+          format: uri
+        storageKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    MediaMetadataResponse:
+      type: object
+      required:
+        - id
+        - ownerId
+        - storageKey
+        - contentType
+        - analysisStatus
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        destinationId:
+          type: string
+          format: uuid
+          nullable: true
+        entranceId:
+          type: string
+          format: uuid
+          nullable: true
+        handoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        storageKey:
+          type: string
+        contentType:
+          type: string
+        downloadUrl:
+          type: string
+          format: uri
+          nullable: true
+        thumbnailUrl:
+          type: string
+          format: uri
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        analysisStatus:
+          $ref: "#/components/schemas/ImageAnalysisStatus"
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true

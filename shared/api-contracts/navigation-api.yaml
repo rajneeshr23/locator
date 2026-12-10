@@ -1,0 +1,184 @@
+openapi: 3.1.0
+info:
+  title: Locator Navigation Service API
+  version: 1.0.0
+  description: Provider-independent route calculation, entrance/handover targeting, and recalculation APIs.
+servers:
+  - url: /api/v1
+
+paths:
+  /navigation/routes:
+    post:
+      operationId: generateRoute
+      summary: Generate a route to the selected entrance or handover point
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouteRequest"
+      responses:
+        "201":
+          description: Route generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /navigation/routes/{id}:
+    get:
+      operationId: getRouteById
+      summary: Retrieve route metadata and geometry
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Route details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /navigation/routes/{id}/recalculate:
+    post:
+      operationId: recalculateRoute
+      summary: Recalculate route from updated origin or target handover point
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecalculateRouteRequest"
+      responses:
+        "200":
+          description: Recalculated route
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    TravelProfile:
+      type: string
+      enum: [DRIVING, TWO_WHEELER, WALKING]
+
+    RouteRequest:
+      type: object
+      required:
+        - deliveryId
+        - origin
+        - destination
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        origin:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        destination:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        targetEntranceId:
+          type: string
+          format: uuid
+          nullable: true
+        targetHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        profile:
+          $ref: "#/components/schemas/TravelProfile"
+          default: TWO_WHEELER
+        includeAlternatives:
+          type: boolean
+          default: false
+
+    RecalculateRouteRequest:
+      type: object
+      required:
+        - currentLocation
+      properties:
+        currentLocation:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        targetHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          maxLength: 200
+          nullable: true
+
+    RouteResponse:
+      type: object
+      required:
+        - id
+        - deliveryId
+        - provider
+        - distanceMeters
+        - durationSeconds
+        - encodedPolyline
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        deliveryId:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        targetEntranceId:
+          type: string
+          format: uuid
+          nullable: true
+        targetHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        distanceMeters:
+          type: number
+          format: double
+        durationSeconds:
+          type: integer
+          format: int64
+        encodedPolyline:
+          type: string
+        instructions:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time

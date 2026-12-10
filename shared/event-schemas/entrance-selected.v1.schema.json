@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/entrance-selected.v1.schema.json",
+  "title": "EntranceSelectedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "EntranceSelected" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "destinationId",
+            "entranceId",
+            "selectedByUserId",
+            "selectedAt"
+          ],
+          "properties": {
+            "destinationId": { "type": "string", "format": "uuid" },
+            "entranceId": { "type": "string", "format": "uuid" },
+            "buildingId": { "type": ["string", "null"], "format": "uuid" },
+            "selectedByUserId": { "type": "string", "format": "uuid" },
+            "selectedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

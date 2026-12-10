@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/image-analysis-requested.v1.schema.json",
+  "title": "ImageAnalysisRequestedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "ImageAnalysisRequested" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "imageId",
+            "storageKey",
+            "requestedAt"
+          ],
+          "properties": {
+            "imageId": { "type": "string", "format": "uuid" },
+            "destinationId": { "type": ["string", "null"], "format": "uuid" },
+            "entranceId": { "type": ["string", "null"], "format": "uuid" },
+            "storageKey": { "type": "string", "minLength": 1 },
+            "signedDownloadUrl": { "type": ["string", "null"], "format": "uri" },
+            "requestedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

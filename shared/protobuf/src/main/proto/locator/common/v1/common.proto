@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package locator.common.v1;
+
+option java_multiple_files = true;
+option java_package = "com.locator.proto.common.v1";
+option java_outer_classname = "CommonProto";
+
+message Coordinate {
+  double latitude = 1;
+  double longitude = 2;
+  optional double accuracy_meters = 3;
+}
+
+enum VerificationStatus {
+  VERIFICATION_STATUS_UNSPECIFIED = 0;
+  VERIFICATION_STATUS_UNVERIFIED = 1;
+  VERIFICATION_STATUS_PENDING_REVIEW = 2;
+  VERIFICATION_STATUS_VERIFIED = 3;
+  VERIFICATION_STATUS_REJECTED = 4;
+  VERIFICATION_STATUS_STALE = 5;
+}

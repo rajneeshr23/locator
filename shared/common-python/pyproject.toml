@@ -1,0 +1,28 @@
+[project]
+name = "locator-common"
+version = "0.1.0"
+description = "Shared Pydantic models, correlation ID middleware, error handlers, and event envelopes for Locator Python services."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0,<1.0.0",
+    "jsonschema[format]>=4.23.0,<5.0.0",
+    "openapi-spec-validator>=0.7.1,<1.0.0",
+    "pytest>=8.3.0,<9.0.0",
+    "pyyaml>=6.0.2,<7.0.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.26.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["locator_common"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

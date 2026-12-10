@@ -1,0 +1,328 @@
+openapi: 3.1.0
+info:
+  title: Locator Destination Service API
+  version: 1.0.0
+  description: Customer-owned delivery destinations, building/flat context, and preferred entrance/handover references.
+servers:
+  - url: /api/v1
+
+paths:
+  /destinations:
+    post:
+      operationId: createDestination
+      summary: Create a new delivery destination
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDestinationRequest"
+      responses:
+        "201":
+          description: Destination created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+    get:
+      operationId: listCustomerDestinations
+      summary: List destinations for the authenticated customer
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - $ref: "./common/components.yaml#/components/parameters/PageParam"
+        - $ref: "./common/components.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: Paginated destinations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationPageResponse"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+
+  /destinations/{id}:
+    get:
+      operationId: getDestinationById
+      summary: Retrieve destination details
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Destination found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationResponse"
+        "401":
+          $ref: "./common/components.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+    put:
+      operationId: updateDestination
+      summary: Update destination details and preferences
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDestinationRequest"
+      responses:
+        "200":
+          description: Destination updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /destinations/{id}/entrances:
+    post:
+      operationId: selectDestinationEntrance
+      summary: Associate or select a preferred entrance for the destination
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelectEntranceRequest"
+      responses:
+        "200":
+          description: Preferred entrance updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /destinations/{id}/handover-points:
+    get:
+      operationId: getDestinationHandoverPoints
+      summary: Retrieve handover points associated with a destination
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Candidate handover point references for the destination
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DestinationHandoverPointRef"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    CreateDestinationRequest:
+      type: object
+      required:
+        - name
+        - address
+        - coordinate
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        address:
+          type: string
+          maxLength: 500
+        buildingId:
+          type: string
+          format: uuid
+          nullable: true
+        buildingName:
+          type: string
+          maxLength: 160
+          nullable: true
+        tower:
+          type: string
+          maxLength: 60
+          nullable: true
+        floor:
+          type: string
+          maxLength: 30
+          nullable: true
+        flatNumber:
+          type: string
+          maxLength: 40
+          nullable: true
+        landmarkNotes:
+          type: string
+          maxLength: 500
+          nullable: true
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        preferredEntranceId:
+          type: string
+          format: uuid
+          nullable: true
+        preferredHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+
+    UpdateDestinationRequest:
+      $ref: "#/components/schemas/CreateDestinationRequest"
+
+    SelectEntranceRequest:
+      type: object
+      required:
+        - entranceId
+      properties:
+        entranceId:
+          type: string
+          format: uuid
+        instructions:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    DestinationHandoverPointRef:
+      type: object
+      required:
+        - handoverPointId
+        - name
+        - pointType
+        - coordinate
+        - preferred
+      properties:
+        handoverPointId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        pointType:
+          type: string
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        preferred:
+          type: boolean
+
+    DestinationResponse:
+      type: object
+      required:
+        - id
+        - customerId
+        - name
+        - address
+        - coordinate
+        - verificationStatus
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        buildingId:
+          type: string
+          format: uuid
+          nullable: true
+        buildingName:
+          type: string
+          nullable: true
+        tower:
+          type: string
+          nullable: true
+        floor:
+          type: string
+          nullable: true
+        flatNumber:
+          type: string
+          nullable: true
+        landmarkNotes:
+          type: string
+          nullable: true
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        preferredEntranceId:
+          type: string
+          format: uuid
+          nullable: true
+        preferredHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        verificationStatus:
+          $ref: "./common/components.yaml#/components/schemas/VerificationStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DestinationPageResponse:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DestinationResponse"
+        pagination:
+          $ref: "./common/components.yaml#/components/schemas/PageMetadata"

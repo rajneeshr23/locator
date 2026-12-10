@@ -1,0 +1,456 @@
+openapi: 3.1.0
+info:
+  title: Locator Geospatial Service API
+  version: 1.0.0
+  description: PostGIS-backed buildings, entrances, handover points, access paths, proximity queries, and geofencing.
+servers:
+  - url: /api/v1
+
+paths:
+  /geospatial/buildings:
+    post:
+      operationId: createBuilding
+      summary: Register a building or society complex
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBuildingRequest"
+      responses:
+        "201":
+          description: Building created (initial verificationStatus is UNVERIFIED)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildingResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /geospatial/buildings/{id}:
+    get:
+      operationId: getBuildingById
+      summary: Retrieve building details, entrances, and handover points
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Building found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildingResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /geospatial/entrances:
+    post:
+      operationId: createEntrance
+      summary: Add an entrance or gate for a building
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEntranceRequest"
+      responses:
+        "201":
+          description: Entrance created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntranceResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /geospatial/entrances/nearby:
+    get:
+      operationId: findNearbyEntrances
+      summary: Find entrances within radiusMeters of a coordinate
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: radiusMeters
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 10
+            maximum: 5000
+            default: 250
+      responses:
+        "200":
+          description: Nearby entrances ordered by distance
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EntranceResponse"
+
+  /geospatial/handover-points:
+    post:
+      operationId: createHandoverPoint
+      summary: Create a candidate handover point for a building
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHandoverPointRequest"
+      responses:
+        "201":
+          description: Handover point created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HandoverPointResponse"
+
+  /geospatial/handover-points/nearby:
+    get:
+      operationId: findNearbyHandoverPoints
+      summary: Find candidate handover points near a coordinate
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: radiusMeters
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 10
+            maximum: 5000
+            default: 250
+      responses:
+        "200":
+          description: Nearby handover points ordered by distance
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HandoverPointResponse"
+
+  /geospatial/geofence/check:
+    post:
+      operationId: checkGeofence
+      summary: Check whether a coordinate is inside or within distance of a building or entrance geofence
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeofenceCheckRequest"
+      responses:
+        "200":
+          description: Geofence evaluation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeofenceCheckResponse"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    EntranceType:
+      type: string
+      enum:
+        - MAIN_GATE
+        - PEDESTRIAN_GATE
+        - TOWER_ENTRANCE
+        - DELIVERY_ENTRANCE
+        - SECURITY_CABIN
+        - STATION_ENTRANCE
+
+    HandoverPointType:
+      type: string
+      enum:
+        - MAIN_GATE
+        - PEDESTRIAN_ENTRANCE
+        - TOWER_ENTRANCE
+        - SECURITY_CABIN
+        - DELIVERY_BAY
+        - PICKUP_ZONE
+        - CUSTOMER_PREFERRED
+
+    CreateBuildingRequest:
+      type: object
+      required:
+        - name
+        - address
+        - category
+        - centroid
+      properties:
+        name:
+          type: string
+          maxLength: 160
+        address:
+          type: string
+          maxLength: 500
+        category:
+          type: string
+          enum: [APARTMENT_COMPLEX, COMMERCIAL_COMPLEX, MALL, HOSPITAL, RAILWAY_STATION, OTHER]
+        centroid:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        boundaryPolygonGeoJson:
+          type: string
+          nullable: true
+
+    BuildingResponse:
+      type: object
+      required:
+        - id
+        - name
+        - address
+        - category
+        - centroid
+        - verificationStatus
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        category:
+          type: string
+        centroid:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        verificationStatus:
+          $ref: "./common/components.yaml#/components/schemas/VerificationStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateEntranceRequest:
+      type: object
+      required:
+        - buildingId
+        - name
+        - entranceType
+        - coordinate
+      properties:
+        buildingId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        entranceType:
+          $ref: "#/components/schemas/EntranceType"
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        accessibilityMetadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+        accessRestrictions:
+          type: object
+          additionalProperties: true
+          nullable: true
+
+    EntranceResponse:
+      type: object
+      required:
+        - id
+        - buildingId
+        - name
+        - entranceType
+        - coordinate
+        - verificationStatus
+        - confidenceScore
+      properties:
+        id:
+          type: string
+          format: uuid
+        buildingId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        entranceType:
+          $ref: "#/components/schemas/EntranceType"
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        accessibilityMetadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+        accessRestrictions:
+          type: object
+          additionalProperties: true
+          nullable: true
+        verificationStatus:
+          $ref: "./common/components.yaml#/components/schemas/VerificationStatus"
+        confidenceScore:
+          type: number
+          format: double
+        distanceMeters:
+          type: number
+          format: double
+          nullable: true
+        lastVerifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateHandoverPointRequest:
+      type: object
+      required:
+        - buildingId
+        - name
+        - pointType
+        - coordinate
+      properties:
+        buildingId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        pointType:
+          $ref: "#/components/schemas/HandoverPointType"
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        accessibilityMetadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+        navigationInstructions:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    HandoverPointResponse:
+      type: object
+      required:
+        - id
+        - buildingId
+        - name
+        - pointType
+        - coordinate
+        - verificationStatus
+        - confidenceScore
+      properties:
+        id:
+          type: string
+          format: uuid
+        buildingId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        pointType:
+          $ref: "#/components/schemas/HandoverPointType"
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        accessibilityMetadata:
+          type: object
+          additionalProperties: true
+          nullable: true
+        navigationInstructions:
+          type: string
+          nullable: true
+        verificationStatus:
+          $ref: "./common/components.yaml#/components/schemas/VerificationStatus"
+        confidenceScore:
+          type: number
+          format: double
+        distanceMeters:
+          type: number
+          format: double
+          nullable: true
+        lastVerifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    GeofenceCheckRequest:
+      type: object
+      required:
+        - buildingId
+        - coordinate
+      properties:
+        buildingId:
+          type: string
+          format: uuid
+        coordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+        radiusMeters:
+          type: number
+          format: double
+          default: 50
+
+    GeofenceCheckResponse:
+      type: object
+      required:
+        - insideBoundary
+        - withinRadius
+        - distanceMeters
+      properties:
+        insideBoundary:
+          type: boolean
+        withinRadius:
+          type: boolean
+        distanceMeters:
+          type: number
+          format: double

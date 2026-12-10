@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/handover-completed.v1.schema.json",
+  "title": "HandoverCompletedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "HandoverCompleted" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deliveryId",
+            "destinationId",
+            "deliveryPartnerId",
+            "confirmedManually",
+            "completedAt"
+          ],
+          "properties": {
+            "deliveryId": { "type": "string", "format": "uuid" },
+            "destinationId": { "type": "string", "format": "uuid" },
+            "deliveryPartnerId": { "type": "string", "format": "uuid" },
+            "handoverPointId": { "type": ["string", "null"], "format": "uuid" },
+            "confirmedManually": { "type": "boolean" },
+            "completedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

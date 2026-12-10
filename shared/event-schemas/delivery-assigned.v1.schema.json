@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/delivery-assigned.v1.schema.json",
+  "title": "DeliveryAssignedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "DeliveryAssigned" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deliveryId",
+            "customerId",
+            "deliveryPartnerId",
+            "destinationId",
+            "assignedAt"
+          ],
+          "properties": {
+            "deliveryId": { "type": "string", "format": "uuid" },
+            "customerId": { "type": "string", "format": "uuid" },
+            "deliveryPartnerId": { "type": "string", "format": "uuid" },
+            "destinationId": { "type": "string", "format": "uuid" },
+            "selectedHandoverPointId": { "type": ["string", "null"], "format": "uuid" },
+            "assignedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

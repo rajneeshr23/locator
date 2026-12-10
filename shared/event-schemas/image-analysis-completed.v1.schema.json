@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/image-analysis-completed.v1.schema.json",
+  "title": "ImageAnalysisCompletedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "ImageAnalysisCompleted" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "imageId",
+            "provider",
+            "status",
+            "landmarks",
+            "detectedText",
+            "completedAt"
+          ],
+          "properties": {
+            "imageId": { "type": "string", "format": "uuid" },
+            "destinationId": { "type": ["string", "null"], "format": "uuid" },
+            "entranceId": { "type": ["string", "null"], "format": "uuid" },
+            "provider": { "type": "string", "minLength": 1 },
+            "status": { "type": "string", "enum": ["COMPLETED", "FAILED"] },
+            "landmarks": { "type": "array", "items": { "type": "string" } },
+            "detectedText": { "type": "array", "items": { "type": "string" } },
+            "description": { "type": ["string", "null"] },
+            "suggestedInstruction": { "type": ["string", "null"] },
+            "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+            "errorReason": { "type": ["string", "null"] },
+            "completedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package locator.translation.v1;
+
+option java_multiple_files = true;
+option java_package = "com.locator.proto.translation.v1";
+option java_outer_classname = "TranslationServiceProto";
+
+service TranslationService {
+  rpc TranslateText(TranslateTextRequest) returns (TranslateTextResponse);
+}
+
+message TranslateTextRequest {
+  string text = 1;
+  optional string source_language = 2;
+  string target_language = 3;
+  repeated string preserve_entities = 4;
+  string correlation_id = 5;
+}
+
+message TranslateTextResponse {
+  string original_text = 1;
+  string translated_text = 2;
+  string detected_source_language = 3;
+  string target_language = 4;
+  string provider = 5;
+  repeated string preserved_entities = 6;
+}

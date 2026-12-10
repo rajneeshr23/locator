@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/common/event-envelope.v1.schema.json",
+  "title": "LocatorEventEnvelopeV1",
+  "description": "Standard versioned Kafka event envelope for all Locator domain and integration events.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "aggregateId",
+    "correlationId",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique event identifier used for consumer idempotency."
+    },
+    "eventType": {
+      "type": "string",
+      "minLength": 1
+    },
+    "eventVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp when the event was produced."
+    },
+    "aggregateId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Primary aggregate UUID used as the Kafka partition key."
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Request/workflow correlation ID propagated from the gateway or originating command."
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}

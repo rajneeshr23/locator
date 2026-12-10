@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locator.dev/schemas/handover-point-recommended.v1.schema.json",
+  "title": "HandoverPointRecommendedEventV1",
+  "allOf": [
+    { "$ref": "./common/event-envelope.v1.schema.json" },
+    {
+      "properties": {
+        "eventType": { "const": "HandoverPointRecommended" },
+        "eventVersion": { "const": 1 },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "destinationId",
+            "recommendedHandoverPointId",
+            "score",
+            "candidateCount",
+            "recommendedAt"
+          ],
+          "properties": {
+            "destinationId": { "type": "string", "format": "uuid" },
+            "deliveryId": { "type": ["string", "null"], "format": "uuid" },
+            "recommendedHandoverPointId": { "type": "string", "format": "uuid" },
+            "score": { "type": "number", "minimum": 0 },
+            "candidateCount": { "type": "integer", "minimum": 1 },
+            "customerPreferenceOverridden": { "type": "boolean" },
+            "overrideReason": { "type": ["string", "null"] },
+            "recommendedAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  ]
+}

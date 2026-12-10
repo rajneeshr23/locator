@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package locator.media.v1;
+
+option java_multiple_files = true;
+option java_package = "com.locator.proto.media.v1";
+option java_outer_classname = "MediaServiceProto";
+
+service MediaQueryService {
+  rpc GetMediaDownloadUrl(GetMediaRequest) returns (MediaDownloadDto);
+}
+
+message GetMediaRequest {
+  string media_id = 1;
+  string requester_id = 2;
+}
+
+message MediaDownloadDto {
+  string media_id = 1;
+  string storage_key = 2;
+  string content_type = 3;
+  string signed_download_url = 4;
+  string expires_at_iso = 5;
+  optional string description = 6;
+}

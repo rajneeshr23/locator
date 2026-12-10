@@ -1,0 +1,243 @@
+openapi: 3.1.0
+info:
+  title: Locator Delivery Service API
+  version: 1.0.0
+  description: Simulated delivery lifecycle, partner assignments, and completion workflows.
+servers:
+  - url: /api/v1
+
+paths:
+  /deliveries:
+    post:
+      operationId: createDelivery
+      summary: Create a simulated delivery assignment
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDeliveryRequest"
+      responses:
+        "201":
+          description: Delivery created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+    get:
+      operationId: listDeliveries
+      summary: List deliveries for the authenticated customer or delivery partner
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - $ref: "./common/components.yaml#/components/parameters/PageParam"
+        - $ref: "./common/components.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: Paginated deliveries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryPageResponse"
+
+  /deliveries/{id}:
+    get:
+      operationId: getDeliveryById
+      summary: Retrieve delivery details and selected handover context
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Delivery details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /deliveries/{id}/status:
+    patch:
+      operationId: updateDeliveryStatus
+      summary: Transition delivery status (e.g. EN_ROUTE, ARRIVED_AT_GATE)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeliveryStatusRequest"
+      responses:
+        "200":
+          description: Delivery status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /deliveries/{id}/complete:
+    post:
+      operationId: completeDelivery
+      summary: Manually confirm handover and complete delivery
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteDeliveryRequest"
+      responses:
+        "200":
+          description: Delivery completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    DeliveryStatus:
+      type: string
+      enum:
+        - CREATED
+        - ASSIGNED
+        - EN_ROUTE
+        - ARRIVED_AT_ENTRANCE
+        - COMPLETED
+        - CANCELLED
+
+    CreateDeliveryRequest:
+      type: object
+      required:
+        - customerId
+        - destinationId
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        deliveryPartnerId:
+          type: string
+          format: uuid
+          nullable: true
+        destinationId:
+          type: string
+          format: uuid
+        selectedHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+
+    UpdateDeliveryStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: "#/components/schemas/DeliveryStatus"
+        notes:
+          type: string
+          maxLength: 300
+          nullable: true
+
+    CompleteDeliveryRequest:
+      type: object
+      properties:
+        handoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        confirmedManually:
+          type: boolean
+          default: true
+
+    DeliveryResponse:
+      type: object
+      required:
+        - id
+        - customerId
+        - destinationId
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        deliveryPartnerId:
+          type: string
+          format: uuid
+          nullable: true
+        destinationId:
+          type: string
+          format: uuid
+        selectedHandoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: "#/components/schemas/DeliveryStatus"
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    DeliveryPageResponse:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryResponse"
+        pagination:
+          $ref: "./common/components.yaml#/components/schemas/PageMetadata"

@@ -1,0 +1,261 @@
+openapi: 3.1.0
+info:
+  title: Locator Feedback Service API
+  version: 1.0.0
+  description: Rider/customer location, navigation, and image issue reporting plus admin moderation workflows.
+servers:
+  - url: /api/v1
+
+paths:
+  /feedback/location-report:
+    post:
+      operationId: submitLocationReport
+      summary: Submit an incorrect entrance, handover point, or inaccessible path report
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFeedbackReportRequest"
+      responses:
+        "201":
+          description: Report created (never auto-verifies location)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReportResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+  /feedback/navigation-report:
+    post:
+      operationId: submitNavigationReport
+      summary: Submit a navigation or routing issue report
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFeedbackReportRequest"
+      responses:
+        "201":
+          description: Navigation report created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReportResponse"
+
+  /feedback/image-report:
+    post:
+      operationId: submitImageReport
+      summary: Report an outdated or incorrect reference photograph
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFeedbackReportRequest"
+      responses:
+        "201":
+          description: Image report created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReportResponse"
+
+  /feedback/reports:
+    get:
+      operationId: listFeedbackReports
+      summary: List feedback reports for admin moderation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - $ref: "./common/components.yaml#/components/parameters/PageParam"
+        - $ref: "./common/components.yaml#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: Paginated feedback reports
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReportPageResponse"
+
+  /feedback/reports/{id}/review:
+    patch:
+      operationId: reviewFeedbackReport
+      summary: Admin decision to verify, reject, or request more info for a report
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewFeedbackReportRequest"
+      responses:
+        "200":
+          description: Moderation decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReportResponse"
+        "403":
+          $ref: "./common/components.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    ReportType:
+      type: string
+      enum:
+        - INCORRECT_ENTRANCE
+        - WRONG_HANDOVER_POINT
+        - INACCESSIBLE_PATH
+        - INCORRECT_PHOTOGRAPH
+        - OUTDATED_INFORMATION
+        - INCORRECT_COORDINATES
+        - NAVIGATION_FAILURE
+
+    ReportReviewStatus:
+      type: string
+      enum:
+        - PENDING_REVIEW
+        - VERIFIED
+        - REJECTED
+        - NEEDS_MORE_INFORMATION
+
+    CreateFeedbackReportRequest:
+      type: object
+      required:
+        - reportType
+        - description
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+          nullable: true
+        buildingId:
+          type: string
+          format: uuid
+          nullable: true
+        entranceId:
+          type: string
+          format: uuid
+          nullable: true
+        handoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        mediaId:
+          type: string
+          format: uuid
+          nullable: true
+        reportType:
+          $ref: "#/components/schemas/ReportType"
+        description:
+          type: string
+          minLength: 5
+          maxLength: 1000
+        proposedCoordinate:
+          $ref: "./common/components.yaml#/components/schemas/Coordinate"
+
+    ReviewFeedbackReportRequest:
+      type: object
+      required:
+        - status
+        - reason
+      properties:
+        status:
+          $ref: "#/components/schemas/ReportReviewStatus"
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    FeedbackReportResponse:
+      type: object
+      required:
+        - id
+        - reporterId
+        - reportType
+        - description
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        reporterId:
+          type: string
+          format: uuid
+        buildingId:
+          type: string
+          format: uuid
+          nullable: true
+        entranceId:
+          type: string
+          format: uuid
+          nullable: true
+        handoverPointId:
+          type: string
+          format: uuid
+          nullable: true
+        reportType:
+          $ref: "#/components/schemas/ReportType"
+        description:
+          type: string
+        status:
+          $ref: "#/components/schemas/ReportReviewStatus"
+        reviewedBy:
+          type: string
+          format: uuid
+          nullable: true
+        reviewReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    FeedbackReportPageResponse:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackReportResponse"
+        pagination:
+          $ref: "./common/components.yaml#/components/schemas/PageMetadata"

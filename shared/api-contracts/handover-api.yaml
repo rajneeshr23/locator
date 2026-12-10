@@ -1,0 +1,177 @@
+openapi: 3.1.0
+info:
+  title: Locator Handover Recommendation Service API
+  version: 1.0.0
+  description: Candidate handover point ranking, restriction checks, and selection confirmation.
+servers:
+  - url: /api/v1
+
+paths:
+  /handover-points/recommendations:
+    get:
+      operationId: getHandoverRecommendations
+      summary: Recommend ranked handover points for a destination/building
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: destinationId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: riderLatitude
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+        - name: riderLongitude
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+      responses:
+        "200":
+          description: Ranked candidate handover points with explanations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HandoverRecommendationResponse"
+        "404":
+          $ref: "./common/components.yaml#/components/responses/NotFound"
+
+  /handover-points/{id}/select:
+    post:
+      operationId: selectHandoverPoint
+      summary: Confirm or select a handover point for a delivery
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "./common/components.yaml#/components/parameters/CorrelationIdHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelectHandoverPointRequest"
+      responses:
+        "200":
+          description: Handover point selected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SelectHandoverPointResponse"
+        "400":
+          $ref: "./common/components.yaml#/components/responses/BadRequest"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "./common/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    RankedHandoverCandidate:
+      type: object
+      required:
+        - handoverPointId
+        - name
+        - pointType
+        - rank
+        - score
+        - verificationStatus
+        - accessible
+        - customerPreferred
+        - explanation
+      properties:
+        handoverPointId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        pointType:
+          type: string
+        rank:
+          type: integer
+          minimum: 1
+        score:
+          type: number
+          format: double
+        verificationStatus:
+          $ref: "./common/components.yaml#/components/schemas/VerificationStatus"
+        accessible:
+          type: boolean
+        customerPreferred:
+          type: boolean
+        restrictions:
+          type: array
+          items:
+            type: string
+        explanation:
+          type: string
+
+    HandoverRecommendationResponse:
+      type: object
+      required:
+        - destinationId
+        - recommendedHandoverPointId
+        - candidates
+        - generatedAt
+      properties:
+        destinationId:
+          type: string
+          format: uuid
+        recommendedHandoverPointId:
+          type: string
+          format: uuid
+        overrideReason:
+          type: string
+          nullable: true
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/RankedHandoverCandidate"
+        generatedAt:
+          type: string
+          format: date-time
+
+    SelectHandoverPointRequest:
+      type: object
+      required:
+        - deliveryId
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        overrideCustomerPreference:
+          type: boolean
+          default: false
+        reason:
+          type: string
+          maxLength: 300
+          nullable: true
+
+    SelectHandoverPointResponse:
+      type: object
+      required:
+        - deliveryId
+        - handoverPointId
+        - selectedAt
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        handoverPointId:
+          type: string
+          format: uuid
+        selectedAt:
+          type: string
+          format: date-time
