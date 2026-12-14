@@ -1,1 +1,2 @@
 com.locator.common.config.LocatorCommonAutoConfiguration
+com.locator.common.security.LocatorResourceServerAutoConfiguration

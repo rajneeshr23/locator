@@ -86,3 +86,35 @@ services:
               claims_to_verify:
                 - exp
         # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: destination-service
+    url: http://host.docker.internal:8082
+    routes:
+      - name: destination-protected
+        strip_path: false
+        paths:
+          - /api/v1/destinations
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: delivery-service
+    url: http://host.docker.internal:8083
+    routes:
+      - name: delivery-protected
+        strip_path: false
+        paths:
+          - /api/v1/deliveries
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN

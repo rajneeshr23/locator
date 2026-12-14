@@ -1,0 +1,77 @@
+server:
+  port: ${DELIVERY_SERVICE_PORT:8083}
+  shutdown: graceful
+
+spring:
+  application:
+    name: delivery-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${DELIVERY_DB_NAME:locator_delivery}
+    username: ${DELIVERY_DB_USER:delivery_user}
+    password: ${DELIVERY_DB_PASSWORD:?Set DELIVERY_DB_PASSWORD in environment}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.locator.delivery: INFO
+
+locator:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:locator-identity}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+      jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  clients:
+    destination-service-url: ${DESTINATION_SERVICE_BASE_URL:http://localhost:8082}
+  outbox:
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval-ms: 1000
+    batch-size: 50
+    max-retries: 10
+  kafka:
+    topics:
+      delivery-assigned: locator.delivery.assigned.v1
+      handover-selected: locator.handover.selected.v1
+      handover-completed: locator.delivery.handover-completed.v1

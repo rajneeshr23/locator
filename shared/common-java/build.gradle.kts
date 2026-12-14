@@ -14,6 +14,11 @@ dependencies {
     api(libs.spring.boot.starter.validation)
     api("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 
+    compileOnly(libs.spring.boot.starter.security)
+    compileOnly(libs.spring.boot.starter.oauth2.resource.server)
+
     testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.spring.boot.starter.security)
+    testImplementation(libs.spring.boot.starter.oauth2.resource.server)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
