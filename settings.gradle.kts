@@ -17,7 +17,6 @@ rootProject.name = "locator"
 
 include(":shared:protobuf")
 include(":shared:common-java")
+include(":services:identity-service")
 
-// Microservices and apps are registered incrementally as each phase is implemented.
-// Example upcoming modules:
-// include(":services:identity-service")
+// Additional microservices and apps are registered incrementally as each phase is implemented.
