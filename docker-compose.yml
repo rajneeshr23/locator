@@ -38,6 +38,9 @@ services:
       FEEDBACK_DB_NAME: ${FEEDBACK_DB_NAME:-locator_feedback}
       FEEDBACK_DB_USER: ${FEEDBACK_DB_USER:-feedback_user}
       FEEDBACK_DB_PASSWORD: ${FEEDBACK_DB_PASSWORD:?Set FEEDBACK_DB_PASSWORD in .env}
+      VISION_DB_NAME: ${VISION_DB_NAME:-locator_vision}
+      VISION_DB_USER: ${VISION_DB_USER:-vision_user}
+      VISION_DB_PASSWORD: ${VISION_DB_PASSWORD:-vision_local_pw}
     command:
       - "postgres"
       - "-c"

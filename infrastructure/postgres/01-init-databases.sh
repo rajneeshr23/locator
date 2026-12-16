@@ -49,5 +49,6 @@ create_service_db "${MEDIA_DB_NAME}" "${MEDIA_DB_USER}" "${MEDIA_DB_PASSWORD}" "
 create_service_db "${HANDOVER_DB_NAME}" "${HANDOVER_DB_USER}" "${HANDOVER_DB_PASSWORD}" "true"
 create_service_db "${COMMUNICATION_DB_NAME}" "${COMMUNICATION_DB_USER}" "${COMMUNICATION_DB_PASSWORD}" "false"
 create_service_db "${FEEDBACK_DB_NAME}" "${FEEDBACK_DB_USER}" "${FEEDBACK_DB_PASSWORD}" "false"
+create_service_db "${VISION_DB_NAME:-locator_vision}" "${VISION_DB_USER:-vision_user}" "${VISION_DB_PASSWORD:-vision_local_pw}" "false"
 
 echo "All Locator service databases provisioned."
