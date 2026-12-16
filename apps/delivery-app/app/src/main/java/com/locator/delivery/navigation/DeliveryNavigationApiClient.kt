@@ -22,6 +22,17 @@ interface DeliveryNavigationRepository {
     suspend fun fetchDeliveries(): List<DeliveryAssignment>
     suspend fun fetchDestination(destinationId: String): DestinationDetail
     suspend fun fetchEntrancesAndHandoverPoints(buildingId: String): Pair<List<EntranceOption>, List<HandoverPointOption>>
+    suspend fun fetchHandoverRecommendations(
+        deliveryId: String,
+        riderCoordinate: CoordinateSample?
+    ): HandoverRecommendation?
+    suspend fun selectHandoverPoint(
+        deliveryId: String,
+        destinationId: String?,
+        handoverPointId: String,
+        overrideCustomerPreference: Boolean,
+        reason: String?
+    )
     suspend fun generateRoute(
         deliveryId: String,
         origin: CoordinateSample,
@@ -121,6 +132,84 @@ class DeliveryNavigationApiClient(
             )
         }
         entrances to handovers
+    }
+
+    override suspend fun fetchHandoverRecommendations(
+        deliveryId: String,
+        riderCoordinate: CoordinateSample?
+    ): HandoverRecommendation? = withContext(ioDispatcher) {
+        val query = if (riderCoordinate != null) {
+            "?riderLatitude=${riderCoordinate.latitude}&riderLongitude=${riderCoordinate.longitude}"
+        } else {
+            ""
+        }
+        val obj = JSONObject(executeJson("GET", "/handover/recommendations/$deliveryId$query", null))
+        val candsArr = obj.optJSONArray("candidates") ?: JSONArray()
+        val exclArr = obj.optJSONArray("excludedCandidates") ?: JSONArray()
+
+        val candidates = (0 until candsArr.length()).map { i ->
+            val c = candsArr.getJSONObject(i)
+            val coordObj = c.optJSONObject("coordinate")
+            val restrArr = c.optJSONArray("restrictions") ?: JSONArray()
+            RankedHandoverCandidate(
+                handoverPointId = c.getString("handoverPointId"),
+                name = c.getString("name"),
+                pointType = c.getString("pointType"),
+                coordinate = coordObj?.let {
+                    CoordinateSample(it.getDouble("latitude"), it.getDouble("longitude"), it.optDouble("accuracyMeters", 5.0))
+                },
+                rank = c.getInt("rank"),
+                score = c.getDouble("score"),
+                verificationStatus = c.optString("verificationStatus", "UNVERIFIED"),
+                accessible = if (c.has("accessible") && !c.isNull("accessible")) c.getBoolean("accessible") else null,
+                customerPreferred = c.optBoolean("customerPreferred", false),
+                distanceMeters = if (c.has("distanceMeters") && !c.isNull("distanceMeters")) c.getDouble("distanceMeters") else null,
+                restrictions = (0 until restrArr.length()).map { idx -> restrArr.getString(idx) },
+                navigationInstructions = c.optNullableString("navigationInstructions"),
+                explanation = c.optString("explanation", "")
+            )
+        }
+
+        val excluded = (0 until exclArr.length()).map { i ->
+            val e = exclArr.getJSONObject(i)
+            val restrArr = e.optJSONArray("restrictions") ?: JSONArray()
+            ExcludedHandoverCandidate(
+                handoverPointId = e.getString("handoverPointId"),
+                name = e.getString("name"),
+                pointType = e.getString("pointType"),
+                verificationStatus = e.optString("verificationStatus", "UNVERIFIED"),
+                customerPreferred = e.optBoolean("customerPreferred", false),
+                restrictions = (0 until restrArr.length()).map { idx -> restrArr.getString(idx) },
+                exclusionReason = e.optString("exclusionReason", "")
+            )
+        }
+
+        HandoverRecommendation(
+            recommendationId = obj.getString("recommendationId"),
+            deliveryId = obj.optNullableString("deliveryId"),
+            destinationId = obj.optNullableString("destinationId"),
+            recommendedHandoverPointId = obj.getString("recommendedHandoverPointId"),
+            customerPreferenceOverridden = obj.optBoolean("customerPreferenceOverridden", false),
+            overrideReason = obj.optNullableString("overrideReason"),
+            candidates = candidates,
+            excludedCandidates = excluded
+        )
+    }
+
+    override suspend fun selectHandoverPoint(
+        deliveryId: String,
+        destinationId: String?,
+        handoverPointId: String,
+        overrideCustomerPreference: Boolean,
+        reason: String?
+    ): Unit = withContext(ioDispatcher) {
+        val payload = JSONObject()
+            .put("deliveryId", deliveryId)
+            .put("handoverPointId", handoverPointId)
+            .put("overrideCustomerPreference", overrideCustomerPreference)
+        if (destinationId != null) payload.put("destinationId", destinationId)
+        if (!reason.isNullOrBlank()) payload.put("reason", reason)
+        executeJson("POST", "/handover/select", payload)
     }
 
     override suspend fun generateRoute(

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { appConfig } from '../config/env';
-import { Coordinate, Destination, LocalReferencePhoto } from '../types/api';
+import { Coordinate, Destination, LocalReferencePhoto, VerificationStatus } from '../types/api';
 
 export interface DestinationDraft {
   editingDestinationId: string | null;
@@ -18,6 +18,8 @@ export interface DestinationDraft {
   selectedEntranceName: string | null;
   preferredHandoverPointId: string | null;
   selectedHandoverName: string | null;
+  selectedHandoverVerificationStatus: VerificationStatus | null;
+  selectedHandoverRecommendationNote: string | null;
   stagedPhoto: LocalReferencePhoto | null;
 }
 
@@ -43,6 +45,8 @@ const initialDraft = (): DestinationDraft => ({
   selectedEntranceName: null,
   preferredHandoverPointId: null,
   selectedHandoverName: null,
+  selectedHandoverVerificationStatus: null,
+  selectedHandoverRecommendationNote: null,
   stagedPhoto: null,
 });
 
@@ -68,6 +72,8 @@ export const useDestinationDraftStore = create<DestinationDraftState>((set) => (
       selectedEntranceName: null,
       preferredHandoverPointId: dest.preferredHandoverPointId ?? null,
       selectedHandoverName: null,
+      selectedHandoverVerificationStatus: null,
+      selectedHandoverRecommendationNote: null,
       stagedPhoto: null,
     }),
 

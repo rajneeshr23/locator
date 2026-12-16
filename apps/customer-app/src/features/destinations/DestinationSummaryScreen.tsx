@@ -158,8 +158,14 @@ export function DestinationSummaryScreen({ navigation }: AppScreenProps<'Destina
         />
         <SummaryRow
           label="Handover Point"
-          value={draft.selectedHandoverName ?? draft.preferredHandoverPointId ?? 'Not selected'}
+          value={
+            (draft.selectedHandoverName ?? draft.preferredHandoverPointId ?? 'Not selected') +
+            (draft.selectedHandoverVerificationStatus ? ` (${draft.selectedHandoverVerificationStatus})` : '')
+          }
         />
+        {draft.selectedHandoverRecommendationNote ? (
+          <SummaryRow label="Handover Rationale" value={draft.selectedHandoverRecommendationNote} />
+        ) : null}
         <SummaryRow label="Landmark Notes" value={draft.landmarkNotes || 'None'} />
       </View>
 

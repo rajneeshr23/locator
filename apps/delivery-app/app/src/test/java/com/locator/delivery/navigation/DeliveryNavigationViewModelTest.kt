@@ -70,7 +70,30 @@ class DeliveryNavigationViewModelTest {
                 """.trimIndent()
             )
         )
-        // 4. POST /navigation/routes
+        // 4. GET /handover/recommendations/{delId}
+        mockWebServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "recommendationId":"rec-1",
+                  "deliveryId":"$delId",
+                  "destinationId":"$destId",
+                  "recommendedHandoverPointId":"$hpId",
+                  "customerPreferenceOverridden":true,
+                  "overrideReason":"Customer preferred rear gate was excluded: Gate closed",
+                  "candidates":[{"handoverPointId":"$hpId","name":"Security Desk","pointType":"SECURITY_CABIN","rank":1,"score":0.92,"verificationStatus":"VERIFIED","accessible":true,"customerPreferred":false,"distanceMeters":22.0,"restrictions":[],"navigationInstructions":"Leave parcel with desk guard","explanation":"22m away; Accessible; Verified location."}],
+                  "excludedCandidates":[{"handoverPointId":"hp-closed","name":"Rear Gate","pointType":"MAIN_GATE","verificationStatus":"VERIFIED","customerPreferred":true,"restrictions":["Gate closed"],"exclusionReason":"Access is restricted"}]
+                }
+                """.trimIndent()
+            )
+        )
+        // 5. POST /handover/select
+        mockWebServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"selectionId":"sel-1","deliveryId":"$delId","destinationId":"$destId","handoverPointId":"$hpId","overrideCustomerPreference":true,"selectedAt":"2026-12-16T00:00:30Z"}"""
+            )
+        )
+        // 6. POST /navigation/routes
         mockWebServer.enqueue(
             MockResponse().setResponseCode(201).setBody(
                 """
@@ -153,6 +176,11 @@ class DeliveryNavigationViewModelTest {
         assertEquals(DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT, vm.uiState.value.currentScreen)
         assertEquals(entId, vm.uiState.value.selectedEntranceId)
         assertEquals(hpId, vm.uiState.value.selectedHandoverPointId)
+        assertTrue(vm.uiState.value.handoverRecommendation?.customerPreferenceOverridden == true)
+        assertEquals(
+            "22m away; Accessible; Verified location.",
+            vm.uiState.value.handoverRecommendation?.candidates?.first()?.explanation
+        )
 
         vm.loadRoutePreview()
         assertEquals(DeliveryNavScreen.ROUTE_PREVIEW, vm.uiState.value.currentScreen)

@@ -5,6 +5,7 @@ import { launchImageLibrary } from 'react-native-image-picker';
 import { AuthScreen } from '../src/features/authentication/AuthScreen';
 import { DestinationSummaryScreen } from '../src/features/destinations/DestinationSummaryScreen';
 import { MapPinSelectionScreen } from '../src/features/destinations/MapPinSelectionScreen';
+import { HandoverPointSelectionScreen } from '../src/features/handover-points/HandoverPointSelectionScreen';
 import { PhotoUploadScreen } from '../src/features/photo-upload/PhotoUploadScreen';
 import { useAuthStore } from '../src/store/authStore';
 import { useDestinationDraftStore } from '../src/store/destinationDraftStore';
@@ -277,5 +278,96 @@ describe('Customer App screens', () => {
     expect(useDestinationDraftStore.getState().stagedPhoto?.uploadStatus).toBe('UPLOADED');
     expect(useDestinationDraftStore.getState().stagedPhoto?.mediaId).toBe('med-77');
     expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('displays ranked handover recommendations, override advisories, and allows selection on HandoverPointSelectionScreen', async () => {
+    useDestinationDraftStore.getState().patchDraft({
+      buildingId: 'bld-1',
+      editingDestinationId: 'dest-1',
+      coordinate: { latitude: 12.9716, longitude: 77.5946, accuracyMeters: 5 },
+    });
+
+    globalThis.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const target = typeof url === 'string' ? url : url.toString();
+      if (target.includes('/geospatial/buildings/bld-1/handover-points')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify([]),
+        };
+      }
+      if (target.endsWith('/handover/recommendations') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              recommendationId: 'rec-1',
+              destinationId: 'dest-1',
+              recommendedHandoverPointId: 'hp-safe',
+              customerPreferenceOverridden: true,
+              overrideReason: "Customer-preferred handover point 'West Gate' was excluded: Gate closed",
+              candidates: [
+                {
+                  handoverPointId: 'hp-safe',
+                  name: 'Main Security Cabin',
+                  pointType: 'SECURITY_CABIN',
+                  rank: 1,
+                  score: 0.91,
+                  verificationStatus: 'VERIFIED',
+                  accessible: true,
+                  customerPreferred: false,
+                  distanceMeters: 18,
+                  restrictions: [],
+                  navigationInstructions: 'Drop at Gate 1 guard desk',
+                  explanation: '18m away; Accessible; Verified location.',
+                },
+              ],
+              excludedCandidates: [
+                {
+                  handoverPointId: 'hp-closed',
+                  name: 'West Gate',
+                  pointType: 'MAIN_GATE',
+                  verificationStatus: 'VERIFIED',
+                  customerPreferred: true,
+                  restrictions: ['Gate closed'],
+                  exclusionReason: 'Access is restricted',
+                },
+              ],
+              generatedAt: '2026-12-16T00:00:00Z',
+            }),
+        };
+      }
+      if (target.endsWith('/handover/select') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              selectionId: 'sel-1',
+              deliveryId: 'dest-1',
+              destinationId: 'dest-1',
+              handoverPointId: 'hp-safe',
+              overrideCustomerPreference: true,
+              selectedAt: '2026-12-16T00:00:01Z',
+            }),
+        };
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? 'GET'} ${target}`);
+    }) as unknown as typeof fetch;
+
+    const { getByTestId } = renderWithQuery(
+      <HandoverPointSelectionScreen navigation={mockNavigation} route={{} as never} />
+    );
+
+    await waitFor(() => {
+      expect(getByTestId('handover-override-banner')).toBeTruthy();
+      expect(getByTestId('top-recommended-badge')).toBeTruthy();
+      expect(getByTestId('excluded-handover-section')).toBeTruthy();
+    });
+
+    fireEvent.press(getByTestId('handover-card-hp-safe'));
+    expect(useDestinationDraftStore.getState().preferredHandoverPointId).toBe('hp-safe');
+    expect(useDestinationDraftStore.getState().selectedHandoverName).toBe('Main Security Cabin');
   });
 });

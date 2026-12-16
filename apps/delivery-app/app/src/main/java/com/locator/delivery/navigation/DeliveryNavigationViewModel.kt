@@ -19,6 +19,7 @@ data class DeliveryNavigationUiState(
     val destinationDetail: DestinationDetail? = null,
     val entrances: List<EntranceOption> = emptyList(),
     val handoverPoints: List<HandoverPointOption> = emptyList(),
+    val handoverRecommendation: HandoverRecommendation? = null,
     val selectedEntranceId: String? = null,
     val selectedHandoverPointId: String? = null,
     val selectedProfile: TravelProfile = TravelProfile.TWO_WHEELER,
@@ -79,12 +80,23 @@ class DeliveryNavigationViewModel(
                 } else {
                     emptyList<EntranceOption>() to emptyList()
                 }
-                Triple(dest, entrances, handovers)
-            }.onSuccess { (dest, entrances, handovers) ->
+                val recommendation = runCatching {
+                    repository.fetchHandoverRecommendations(assignment.id, _uiState.value.currentLocation)
+                }.getOrNull()
+                listOf(dest, entrances, handovers, recommendation)
+            }.onSuccess { resultList ->
+                val dest = resultList[0] as DestinationDetail
+                @Suppress("UNCHECKED_CAST")
+                val entrances = resultList[1] as List<EntranceOption>
+                @Suppress("UNCHECKED_CAST")
+                val handovers = resultList[2] as List<HandoverPointOption>
+                val recommendation = resultList[3] as HandoverRecommendation?
+
                 val defaultEntrance = assignment.selectedEntranceId
                     ?: dest.preferredEntranceId
                     ?: entrances.firstOrNull()?.id
-                val defaultHandover = assignment.selectedHandoverPointId
+                val defaultHandover = recommendation?.recommendedHandoverPointId
+                    ?: assignment.selectedHandoverPointId
                     ?: dest.preferredHandoverPointId
                     ?: handovers.firstOrNull()?.id
 
@@ -93,6 +105,7 @@ class DeliveryNavigationViewModel(
                     destinationDetail = dest,
                     entrances = entrances,
                     handoverPoints = handovers,
+                    handoverRecommendation = recommendation,
                     selectedEntranceId = defaultEntrance,
                     selectedHandoverPointId = defaultHandover,
                     currentScreen = DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT
@@ -141,6 +154,20 @@ class DeliveryNavigationViewModel(
         scope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             runCatching {
+                val selectedHandoverId = state.selectedHandoverPointId
+                if (selectedHandoverId != null) {
+                    val rec = state.handoverRecommendation
+                    val selectedCandidate = rec?.candidates?.firstOrNull { it.handoverPointId == selectedHandoverId }
+                    runCatching {
+                        repository.selectHandoverPoint(
+                            deliveryId = assignment.id,
+                            destinationId = dest.id,
+                            handoverPointId = selectedHandoverId,
+                            overrideCustomerPreference = rec?.customerPreferenceOverridden ?: false,
+                            reason = rec?.overrideReason ?: selectedCandidate?.explanation
+                        )
+                    }
+                }
                 repository.generateRoute(
                     deliveryId = assignment.id,
                     origin = state.currentLocation,

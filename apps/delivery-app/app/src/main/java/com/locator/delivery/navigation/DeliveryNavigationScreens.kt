@@ -232,26 +232,86 @@ private fun ColumnScope.EntranceHandoverScreen(
             }
         }
 
-        item {
-            Text("Handover Points (${state.handoverPoints.size})", fontWeight = FontWeight.SemiBold)
-        }
-        items(state.handoverPoints, key = { it.id }) { point ->
-            val selected = point.id == state.selectedHandoverPointId
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable { onSelectHandover(point.id) },
-                border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+        state.handoverRecommendation?.let { rec ->
+            if (rec.customerPreferenceOverridden && !rec.overrideReason.isNullOrBlank()) {
+                item {
+                    Surface(
+                        color = Color(0xFFFEF3C7),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(point.name, fontWeight = FontWeight.Bold)
-                        VerificationBadge(status = point.verificationStatus)
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Preference Advisory", fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
+                            Text(rec.overrideReason, style = MaterialTheme.typography.bodySmall, color = Color(0xFF78350F))
+                        }
                     }
-                    point.navigationInstructions?.let {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        item {
+            val rankedCount = state.handoverRecommendation?.candidates?.size ?: state.handoverPoints.size
+            Text("Handover Points ($rankedCount)", fontWeight = FontWeight.SemiBold)
+        }
+        val ranked = state.handoverRecommendation?.candidates.orEmpty()
+        if (ranked.isNotEmpty()) {
+            items(ranked, key = { it.handoverPointId }) { candidate ->
+                val selected = candidate.handoverPointId == state.selectedHandoverPointId
+                val isTop = candidate.handoverPointId == state.handoverRecommendation?.recommendedHandoverPointId
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onSelectHandover(candidate.handoverPointId) },
+                    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("#${candidate.rank} ${candidate.name}", fontWeight = FontWeight.Bold)
+                            VerificationBadge(status = candidate.verificationStatus)
+                        }
+                        if (isTop) {
+                            Text(
+                                "Top Recommended • ${(candidate.score * 100).roundToInt()}% score",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(candidate.explanation, style = MaterialTheme.typography.bodySmall)
+                        if (candidate.restrictions.isNotEmpty()) {
+                            Text(
+                                "Restrictions: ${candidate.restrictions.joinToString(", ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFB91C1C)
+                            )
+                        }
+                        candidate.navigationInstructions?.let {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        } else {
+            items(state.handoverPoints, key = { it.id }) { point ->
+                val selected = point.id == state.selectedHandoverPointId
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onSelectHandover(point.id) },
+                    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(point.name, fontWeight = FontWeight.Bold)
+                            VerificationBadge(status = point.verificationStatus)
+                        }
+                        point.navigationInstructions?.let {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

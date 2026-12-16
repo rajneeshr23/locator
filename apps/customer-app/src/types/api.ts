@@ -245,3 +245,51 @@ export interface LocalReferencePhoto {
   uploadedMetadata?: MediaMetadataResponse;
   errorMessage?: string;
 }
+
+export interface RankedHandoverCandidate {
+  handoverPointId: string;
+  name: string;
+  pointType: string;
+  coordinate?: Coordinate | null;
+  rank: number;
+  score: number;
+  verificationStatus: VerificationStatus;
+  accessible?: boolean | null;
+  customerPreferred: boolean;
+  distanceMeters?: number | null;
+  restrictions: string[];
+  navigationInstructions?: string | null;
+  explanation: string;
+}
+
+export interface ExcludedHandoverCandidate {
+  handoverPointId: string;
+  name: string;
+  pointType: string;
+  verificationStatus: VerificationStatus;
+  customerPreferred: boolean;
+  restrictions: string[];
+  exclusionReason: string;
+}
+
+export interface HandoverRecommendationResponse {
+  recommendationId: string;
+  deliveryId?: string | null;
+  destinationId?: string | null;
+  recommendedHandoverPointId: string;
+  customerPreferenceOverridden: boolean;
+  overrideReason?: string | null;
+  candidates: RankedHandoverCandidate[];
+  excludedCandidates: ExcludedHandoverCandidate[];
+  generatedAt: string;
+}
+
+export interface SelectHandoverPointResponse {
+  selectionId: string;
+  deliveryId: string;
+  destinationId?: string | null;
+  handoverPointId: string;
+  overrideCustomerPreference: boolean;
+  reason?: string | null;
+  selectedAt: string;
+}

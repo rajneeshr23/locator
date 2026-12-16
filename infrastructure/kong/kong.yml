@@ -198,3 +198,19 @@ services:
               claims_to_verify:
                 - exp
         # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: handover-service
+    url: http://host.docker.internal:8089
+    routes:
+      - name: handover-protected
+        strip_path: false
+        paths:
+          - /api/v1/handover
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN

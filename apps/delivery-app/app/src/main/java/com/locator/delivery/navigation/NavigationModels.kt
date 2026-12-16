@@ -63,6 +63,43 @@ data class HandoverPointOption(
     val navigationInstructions: String? = null
 )
 
+data class RankedHandoverCandidate(
+    val handoverPointId: String,
+    val name: String,
+    val pointType: String,
+    val coordinate: CoordinateSample? = null,
+    val rank: Int,
+    val score: Double,
+    val verificationStatus: String,
+    val accessible: Boolean? = null,
+    val customerPreferred: Boolean = false,
+    val distanceMeters: Double? = null,
+    val restrictions: List<String> = emptyList(),
+    val navigationInstructions: String? = null,
+    val explanation: String
+)
+
+data class ExcludedHandoverCandidate(
+    val handoverPointId: String,
+    val name: String,
+    val pointType: String,
+    val verificationStatus: String,
+    val customerPreferred: Boolean,
+    val restrictions: List<String>,
+    val exclusionReason: String
+)
+
+data class HandoverRecommendation(
+    val recommendationId: String,
+    val deliveryId: String?,
+    val destinationId: String?,
+    val recommendedHandoverPointId: String,
+    val customerPreferenceOverridden: Boolean,
+    val overrideReason: String? = null,
+    val candidates: List<RankedHandoverCandidate>,
+    val excludedCandidates: List<ExcludedHandoverCandidate> = emptyList()
+)
+
 data class ManeuverStep(
     val instruction: String,
     val distanceMeters: Double,
