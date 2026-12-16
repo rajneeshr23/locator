@@ -1,0 +1,219 @@
+export type UserRole = 'CUSTOMER' | 'DELIVERY_PARTNER' | 'ADMIN';
+
+export type VerificationStatus =
+  | 'UNVERIFIED'
+  | 'PENDING_REVIEW'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'STALE';
+
+export type BuildingCategory =
+  | 'APARTMENT_COMPLEX'
+  | 'COMMERCIAL_COMPLEX'
+  | 'MALL'
+  | 'HOSPITAL'
+  | 'RAILWAY_STATION'
+  | 'OTHER';
+
+export type EntranceType =
+  | 'MAIN_GATE'
+  | 'PEDESTRIAN_GATE'
+  | 'TOWER_ENTRANCE'
+  | 'DELIVERY_ENTRANCE'
+  | 'SECURITY_CABIN'
+  | 'STATION_ENTRANCE';
+
+export type HandoverPointType =
+  | 'MAIN_GATE'
+  | 'PEDESTRIAN_ENTRANCE'
+  | 'TOWER_ENTRANCE'
+  | 'SECURITY_CABIN'
+  | 'DELIVERY_BAY'
+  | 'PICKUP_ZONE'
+  | 'CUSTOMER_PREFERRED';
+
+export interface FieldError {
+  field: string;
+  message: string;
+  rejectedValue?: unknown;
+}
+
+export interface ErrorResponse {
+  timestamp: string;
+  status: number;
+  errorCode: string;
+  message: string;
+  correlationId: string;
+  path: string;
+  fieldErrors?: FieldError[];
+}
+
+export interface PageMetadata {
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+export interface PageResponse<T> {
+  items: T[];
+  pagination: PageMetadata;
+}
+
+export interface Coordinate {
+  latitude: number;
+  longitude: number;
+  accuracyMeters?: number | null;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: UserRole;
+  preferredLanguage: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresInSeconds: number;
+  user: UserProfile;
+}
+
+export interface RegisterInput {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  role: UserRole;
+  preferredLanguage: string;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+export interface Destination {
+  id: string;
+  customerId: string;
+  name: string;
+  address: string;
+  buildingId?: string | null;
+  buildingName?: string | null;
+  tower?: string | null;
+  floor?: string | null;
+  flatNumber?: string | null;
+  landmarkNotes?: string | null;
+  coordinate: Coordinate;
+  preferredEntranceId?: string | null;
+  preferredHandoverPointId?: string | null;
+  verificationStatus: VerificationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DestinationUpsertInput {
+  name: string;
+  address: string;
+  buildingId?: string | null;
+  buildingName?: string | null;
+  tower?: string | null;
+  floor?: string | null;
+  flatNumber?: string | null;
+  landmarkNotes?: string | null;
+  coordinate: Coordinate;
+  preferredEntranceId?: string | null;
+  preferredHandoverPointId?: string | null;
+}
+
+export interface Building {
+  id: string;
+  name: string;
+  address: string;
+  category: BuildingCategory;
+  centroid: Coordinate;
+  verificationStatus: VerificationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBuildingInput {
+  name: string;
+  address: string;
+  category: BuildingCategory;
+  centroid: Coordinate;
+}
+
+export interface Entrance {
+  id: string;
+  buildingId: string;
+  name: string;
+  entranceType: EntranceType;
+  coordinate: Coordinate;
+  accessibilityMetadata?: Record<string, unknown> | null;
+  accessRestrictions?: Record<string, unknown> | null;
+  verificationStatus: VerificationStatus;
+  confidenceScore: number;
+  distanceMeters?: number | null;
+  lastVerifiedAt?: string | null;
+}
+
+export interface CreateEntranceInput {
+  buildingId: string;
+  name: string;
+  entranceType: EntranceType;
+  coordinate: Coordinate;
+}
+
+export interface HandoverPoint {
+  id: string;
+  buildingId: string;
+  name: string;
+  pointType: HandoverPointType;
+  coordinate: Coordinate;
+  accessibilityMetadata?: Record<string, unknown> | null;
+  navigationInstructions?: string | null;
+  verificationStatus: VerificationStatus;
+  confidenceScore: number;
+  distanceMeters?: number | null;
+  lastVerifiedAt?: string | null;
+}
+
+export interface CreateHandoverPointInput {
+  buildingId: string;
+  name: string;
+  pointType: HandoverPointType;
+  coordinate: Coordinate;
+  navigationInstructions?: string | null;
+}
+
+export interface BuildingDetails {
+  building: Building;
+  entrances: Entrance[];
+  handoverPoints: HandoverPoint[];
+}
+
+export interface GeofenceCheckResult {
+  insideBoundary: boolean;
+  withinRadius: boolean;
+  distanceMeters: number;
+}
+
+export interface LocalReferencePhoto {
+  uri: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSizeBytes: number;
+  width?: number;
+  height?: number;
+  caption?: string;
+  uploadStatus: 'LOCAL_STAGED' | 'READY_FOR_MEDIA_SERVICE';
+}
