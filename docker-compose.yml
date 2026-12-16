@@ -41,6 +41,9 @@ services:
       VISION_DB_NAME: ${VISION_DB_NAME:-locator_vision}
       VISION_DB_USER: ${VISION_DB_USER:-vision_user}
       VISION_DB_PASSWORD: ${VISION_DB_PASSWORD:-vision_local_pw}
+      NAVIGATION_DB_NAME: ${NAVIGATION_DB_NAME:-locator_navigation}
+      NAVIGATION_DB_USER: ${NAVIGATION_DB_USER:-navigation_user}
+      NAVIGATION_DB_PASSWORD: ${NAVIGATION_DB_PASSWORD:-navigation_local_pw}
     command:
       - "postgres"
       - "-c"
