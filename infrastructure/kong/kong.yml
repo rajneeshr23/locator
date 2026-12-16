@@ -166,3 +166,19 @@ services:
               claims_to_verify:
                 - exp
         # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: location-service
+    url: http://host.docker.internal:8087
+    routes:
+      - name: location-protected
+        strip_path: false
+        paths:
+          - /api/v1/locations
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN

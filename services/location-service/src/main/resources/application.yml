@@ -1,0 +1,95 @@
+server:
+  port: ${LOCATION_SERVICE_PORT:8087}
+  shutdown: graceful
+
+spring:
+  application:
+    name: location-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${LOCATION_DB_NAME:locator_location}
+    username: ${LOCATION_DB_USER:location_user}
+    password: ${LOCATION_DB_PASSWORD:?Set LOCATION_DB_PASSWORD in environment}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.locator.location: INFO
+
+locator:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:locator-identity}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+      jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  location:
+    redis-ttl-seconds: 1800
+    max-future-skew-seconds: 30
+    max-observation-age-seconds: 300
+    poor-accuracy-threshold-meters: 80.0
+    max-accepted-accuracy-meters: 350.0
+    gnss-degraded-accuracy-meters: 120.0
+    snap-radius-meters: 25.0
+    max-dead-reckoning-seconds: 45
+    max-dead-reckoning-drift-meters: 60.0
+    dead-reckoning-decay-rate: 0.045
+    history-sample-min-interval-seconds: 15
+    history-sample-min-distance-meters: 25.0
+  geospatial:
+    grpc-enabled: ${LOCATION_GEOSPATIAL_GRPC_ENABLED:false}
+    grpc-target: ${GEOSPATIAL_GRPC_TARGET:localhost:9084}
+  outbox:
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval-ms: 1000
+    batch-size: 50
+    max-retries: 10
+  kafka:
+    topics:
+      partner-location-updated: locator.location.partner-updated.v1
