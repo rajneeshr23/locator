@@ -83,6 +83,12 @@ public class GlobalExceptionHandler {
             Exception ex,
             HttpServletRequest request
     ) {
+        if (isInstanceOf(ex, "org.springframework.security.access.AccessDeniedException")) {
+            return buildResponse(HttpStatus.FORBIDDEN, "FORBIDDEN", "Insufficient permissions", request, List.of());
+        }
+        if (isInstanceOf(ex, "org.springframework.security.core.AuthenticationException")) {
+            return buildResponse(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication is required", request, List.of());
+        }
         String correlationId = CorrelationIdHolder.getOrGenerate();
         log.error("Unhandled exception for path={} correlationId={}", request.getRequestURI(), correlationId, ex);
         ErrorResponse body = ErrorResponse.of(
@@ -94,6 +100,15 @@ public class GlobalExceptionHandler {
                 List.of()
         );
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+    }
+
+    private static boolean isInstanceOf(Throwable ex, String fqcn) {
+        for (Class<?> c = ex.getClass(); c != null; c = c.getSuperclass()) {
+            if (fqcn.equals(c.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ResponseEntity<ErrorResponse> buildResponse(

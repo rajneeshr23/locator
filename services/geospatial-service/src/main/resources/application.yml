@@ -1,0 +1,72 @@
+server:
+  port: ${GEOSPATIAL_SERVICE_PORT:8084}
+  shutdown: graceful
+
+spring:
+  application:
+    name: geospatial-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${GEOSPATIAL_DB_NAME:locator_geospatial}
+    username: ${GEOSPATIAL_DB_USER:geospatial_user}
+    password: ${GEOSPATIAL_DB_PASSWORD:?Set GEOSPATIAL_DB_PASSWORD in environment}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: geospatial-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.locator.geospatial: INFO
+
+locator:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:locator-identity}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+      jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  grpc:
+    enabled: ${GEOSPATIAL_GRPC_ENABLED:true}
+    port: ${GEOSPATIAL_GRPC_PORT:9084}
+  kafka:
+    enabled: ${GEOSPATIAL_KAFKA_ENABLED:false}
+    topics:
+      incorrect-entrance-reported: locator.feedback.incorrect-entrance.v1
