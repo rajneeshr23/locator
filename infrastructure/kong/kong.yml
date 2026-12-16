@@ -134,3 +134,19 @@ services:
               claims_to_verify:
                 - exp
         # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: media-service
+    url: http://host.docker.internal:8085
+    routes:
+      - name: media-protected
+        strip_path: false
+        paths:
+          - /api/v1/media
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN

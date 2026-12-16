@@ -165,4 +165,117 @@ describe('Customer App screens', () => {
       expect(getByTestId('saved-destination-card')).toBeTruthy();
     });
   });
+
+  it('uploads staged photo via upload-url -> binary PUT -> confirm when saving destination', async () => {
+    useDestinationDraftStore.getState().patchDraft({
+      name: 'Office Gate',
+      address: 'MG Road, Bengaluru',
+      preferredEntranceId: 'ent-1',
+      preferredHandoverPointId: 'hp-1',
+      coordinate: { latitude: 12.975, longitude: 77.605, accuracyMeters: 5 },
+      stagedPhoto: {
+        uri: 'file:///tmp/gate-front.png',
+        fileName: 'gate-front.png',
+        mimeType: 'image/png',
+        fileSizeBytes: 12345,
+        caption: 'North security cabin',
+        category: 'HANDOVER_POINT',
+        uploadStatus: 'LOCAL_STAGED',
+      },
+    });
+
+    const mockBlob = { size: 12345 };
+    const fetchMock = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const target = typeof url === 'string' ? url : url.toString();
+      if (target.endsWith('/destinations') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 201,
+          text: async () =>
+            JSON.stringify({
+              id: 'dest-99',
+              customerId: 'u-1',
+              name: 'Office Gate',
+              address: 'MG Road, Bengaluru',
+              coordinate: { latitude: 12.975, longitude: 77.605, accuracyMeters: 5 },
+              preferredEntranceId: 'ent-1',
+              preferredHandoverPointId: 'hp-1',
+              verificationStatus: 'UNVERIFIED',
+              createdAt: '2026-12-16T00:00:00Z',
+              updatedAt: '2026-12-16T00:00:00Z',
+            }),
+        };
+      }
+      if (target === 'file:///tmp/gate-front.png') {
+        return {
+          ok: true,
+          status: 200,
+          blob: async () => mockBlob,
+        };
+      }
+      if (target.endsWith('/media/upload-url') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 201,
+          text: async () =>
+            JSON.stringify({
+              mediaId: 'med-77',
+              category: 'HANDOVER_POINT',
+              uploadUrl: 'http://10.0.2.2:9000/locator-media/med-77.png?X-Amz-Signature=abc',
+              storageKey: 'media/handover_point/2026/12/med-77.png',
+              expiresAt: '2026-12-16T00:05:00Z',
+            }),
+        };
+      }
+      if (target.startsWith('http://10.0.2.2:9000/locator-media/med-77.png') && init?.method === 'PUT') {
+        return {
+          ok: true,
+          status: 200,
+        };
+      }
+      if (target.endsWith('/media/med-77/confirm') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              id: 'med-77',
+              ownerId: 'u-1',
+              category: 'HANDOVER_POINT',
+              destinationId: 'dest-99',
+              entranceId: 'ent-1',
+              handoverPointId: 'hp-1',
+              storageKey: 'media/handover_point/2026/12/med-77.png',
+              thumbnailStorageKey: 'thumbnails/med-77.png',
+              contentType: 'image/png',
+              fileSizeBytes: 12345,
+              sha256Checksum: 'abcdef1234567890abcdef1234567890',
+              description: 'North security cabin',
+              uploadStatus: 'CONFIRMED',
+              analysisStatus: 'PENDING',
+              downloadUrl: 'http://10.0.2.2:9000/signed-get',
+              thumbnailUrl: 'http://10.0.2.2:9000/signed-thumb',
+              createdAt: '2026-12-16T00:00:00Z',
+              updatedAt: '2026-12-16T00:00:00Z',
+            }),
+        };
+      }
+      throw new Error(`Unexpected fetch call: ${init?.method ?? 'GET'} ${target}`);
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const { getByTestId } = renderWithQuery(
+      <DestinationSummaryScreen navigation={mockNavigation} route={{} as never} />
+    );
+
+    fireEvent.press(getByTestId('btn-save-destination'));
+
+    await waitFor(() => {
+      expect(getByTestId('summary-uploaded-media-id')).toBeTruthy();
+    });
+
+    expect(useDestinationDraftStore.getState().stagedPhoto?.uploadStatus).toBe('UPLOADED');
+    expect(useDestinationDraftStore.getState().stagedPhoto?.mediaId).toBe('med-77');
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
 });

@@ -207,6 +207,30 @@ export interface GeofenceCheckResult {
   distanceMeters: number;
 }
 
+export type MediaCategory = 'ENTRANCE' | 'LANDMARK' | 'HANDOVER_POINT' | 'DELIVERY_PROOF';
+
+export interface MediaMetadataResponse {
+  id: string;
+  ownerId: string;
+  category: MediaCategory;
+  destinationId?: string | null;
+  entranceId?: string | null;
+  handoverPointId?: string | null;
+  storageKey: string;
+  thumbnailStorageKey?: string | null;
+  contentType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSizeBytes: number;
+  sha256Checksum?: string | null;
+  description?: string | null;
+  uploadStatus: 'PENDING_UPLOAD' | 'CONFIRMED' | 'DELETED';
+  analysisStatus: string;
+  downloadUrl?: string | null;
+  thumbnailUrl?: string | null;
+  urlExpiresAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface LocalReferencePhoto {
   uri: string;
   fileName: string;
@@ -215,5 +239,9 @@ export interface LocalReferencePhoto {
   width?: number;
   height?: number;
   caption?: string;
-  uploadStatus: 'LOCAL_STAGED' | 'READY_FOR_MEDIA_SERVICE';
+  category?: MediaCategory;
+  uploadStatus: 'LOCAL_STAGED' | 'UPLOADING' | 'UPLOADED' | 'FAILED';
+  mediaId?: string;
+  uploadedMetadata?: MediaMetadataResponse;
+  errorMessage?: string;
 }

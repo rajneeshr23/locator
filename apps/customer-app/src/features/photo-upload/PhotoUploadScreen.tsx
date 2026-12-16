@@ -1,16 +1,23 @@
 import React, { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Asset, ImagePickerResponse, launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { AppScreenProps } from '../../app/navigationTypes';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { WizardHeader } from '../../components/WizardHeader';
 import { colors, spacing } from '../../components/theme';
+import { mediaService } from '../../services/mediaContract';
+import { ApiClientError } from '../../services/apiClient';
 import { useDestinationDraftStore } from '../../store/destinationDraftStore';
-import { LocalReferencePhoto } from '../../types/api';
+import { LocalReferencePhoto, MediaCategory } from '../../types/api';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const PHOTO_CATEGORIES: Array<{ label: string; value: MediaCategory }> = [
+  { label: 'Entrance', value: 'ENTRANCE' },
+  { label: 'Handover Point', value: 'HANDOVER_POINT' },
+  { label: 'Landmark', value: 'LANDMARK' },
+];
 
 function normalizeMimeType(raw?: string): LocalReferencePhoto['mimeType'] | null {
   if (!raw) return null;
@@ -22,9 +29,17 @@ function normalizeMimeType(raw?: string): LocalReferencePhoto['mimeType'] | null
 }
 
 export function PhotoUploadScreen({ navigation }: AppScreenProps<'PhotoUpload'>) {
-  const { stagedPhoto, patchDraft } = useDestinationDraftStore();
+  const {
+    editingDestinationId,
+    preferredEntranceId,
+    preferredHandoverPointId,
+    stagedPhoto,
+    patchDraft,
+  } = useDestinationDraftStore();
   const [caption, setCaption] = useState(stagedPhoto?.caption ?? '');
+  const [category, setCategory] = useState<MediaCategory>(stagedPhoto?.category ?? 'ENTRANCE');
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [uploadingNow, setUploadingNow] = useState(false);
 
   const handlePickerResult = (response: ImagePickerResponse) => {
     if (response.didCancel) {
@@ -60,6 +75,7 @@ export function PhotoUploadScreen({ navigation }: AppScreenProps<'PhotoUpload'>)
         width: asset.width,
         height: asset.height,
         caption: caption.trim() || undefined,
+        category,
         uploadStatus: 'LOCAL_STAGED',
       },
     });
@@ -80,12 +96,61 @@ export function PhotoUploadScreen({ navigation }: AppScreenProps<'PhotoUpload'>)
     patchDraft({ stagedPhoto: null });
   };
 
+  const handleUploadNow = async () => {
+    if (!stagedPhoto || !editingDestinationId) {
+      return;
+    }
+    setPhotoError(null);
+    setUploadingNow(true);
+    const updatedPhoto: LocalReferencePhoto = {
+      ...stagedPhoto,
+      caption: caption.trim() || undefined,
+      category,
+      uploadStatus: 'UPLOADING',
+      errorMessage: undefined,
+    };
+    patchDraft({ stagedPhoto: updatedPhoto });
+
+    try {
+      const metadata = await mediaService.uploadReferencePhoto(updatedPhoto, {
+        category,
+        destinationId: editingDestinationId,
+        entranceId: preferredEntranceId,
+        handoverPointId: preferredHandoverPointId,
+      });
+      patchDraft({
+        stagedPhoto: {
+          ...updatedPhoto,
+          uploadStatus: 'UPLOADED',
+          mediaId: metadata.id,
+          uploadedMetadata: metadata,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Failed to upload photo to Media Service.';
+      setPhotoError(message);
+      patchDraft({
+        stagedPhoto: {
+          ...updatedPhoto,
+          uploadStatus: 'FAILED',
+          errorMessage: message,
+        },
+      });
+    } finally {
+      setUploadingNow(false);
+    }
+  };
+
   const handleContinue = () => {
     if (stagedPhoto) {
       patchDraft({
         stagedPhoto: {
           ...stagedPhoto,
           caption: caption.trim() || undefined,
+          category,
         },
       });
     }
@@ -97,7 +162,7 @@ export function PhotoUploadScreen({ navigation }: AppScreenProps<'PhotoUpload'>)
       <WizardHeader
         step={7}
         title="Reference Photograph (Optional)"
-        subtitle="Add a clear photo of your gate, entrance, or building signboard."
+        subtitle="Add a clear photo of your gate, entrance, or handover point for delivery navigation."
       />
 
       <View style={styles.privacyNotice}>
@@ -124,15 +189,50 @@ export function PhotoUploadScreen({ navigation }: AppScreenProps<'PhotoUpload'>)
             {stagedPhoto.fileName} • {stagedPhoto.mimeType} •{' '}
             {Math.max(1, Math.round(stagedPhoto.fileSizeBytes / 1024))} KB
           </Text>
-          <Text style={styles.statusText}>
-            Staged locally (connects to Media Service signed upload URL in Phase 7).
+          <Text style={styles.statusText} testID="photo-upload-status">
+            {stagedPhoto.uploadStatus === 'UPLOADED' && stagedPhoto.mediaId
+              ? `Uploaded & confirmed (${stagedPhoto.mediaId})`
+              : stagedPhoto.uploadStatus === 'UPLOADING'
+                ? 'Uploading via signed MinIO URL...'
+                : stagedPhoto.uploadStatus === 'FAILED'
+                  ? `Upload failed: ${stagedPhoto.errorMessage ?? 'Please retry'}`
+                  : editingDestinationId
+                    ? 'Ready to upload now or when you save destination.'
+                    : 'Ready — will upload to Media Service automatically when you save destination.'}
           </Text>
+          <View style={styles.categoryRow}>
+            {PHOTO_CATEGORIES.map((item) => {
+              const selected = category === item.value;
+              return (
+                <Pressable
+                  key={item.value}
+                  style={[styles.categoryChip, selected && styles.categoryChipActive]}
+                  onPress={() => setCategory(item.value)}
+                >
+                  <Text style={[styles.categoryText, selected && styles.categoryTextActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <FormField
             label="Photo Note (optional)"
             value={caption}
             onChangeText={setCaption}
             placeholder="e.g. Blue Gate 2 signboard beside security cabin"
           />
+          {editingDestinationId && stagedPhoto.uploadStatus !== 'UPLOADED' ? (
+            <>
+              <PrimaryButton
+                testID="btn-upload-photo-now"
+                title="Upload Photo Now"
+                onPress={handleUploadNow}
+                loading={uploadingNow}
+              />
+              <View style={styles.spacer} />
+            </>
+          ) : null}
           <PrimaryButton title="Remove Photo" variant="danger" onPress={handleRemove} />
         </View>
       ) : (
@@ -197,7 +297,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.neutralBg,
   },
   metaText: { fontSize: 13, fontWeight: '600', color: colors.text },
-  statusText: { fontSize: 12, color: colors.textMuted, marginTop: 2, marginBottom: spacing.md },
+  statusText: { fontSize: 12, color: colors.textMuted, marginTop: 2, marginBottom: spacing.sm },
+  categoryRow: { flexDirection: 'row', gap: 8, marginBottom: spacing.md, flexWrap: 'wrap' },
+  categoryChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: colors.neutralBg,
+  },
+  categoryChipActive: {
+    borderColor: colors.primary,
+    backgroundColor: '#EDF5FF',
+  },
+  categoryText: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
+  categoryTextActive: { color: colors.primaryDark },
   pickerActions: { marginVertical: spacing.md },
   spacer: { height: spacing.sm },
   footer: { marginTop: 'auto', paddingTop: spacing.md },

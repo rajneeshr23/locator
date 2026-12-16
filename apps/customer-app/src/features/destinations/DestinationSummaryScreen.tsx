@@ -8,37 +8,98 @@ import { WizardHeader } from '../../components/WizardHeader';
 import { colors, spacing } from '../../components/theme';
 import { useSaveDestinationMutation } from '../../hooks/useLocatorQueries';
 import { ApiClientError } from '../../services/apiClient';
+import { mediaService } from '../../services/mediaContract';
 import { useDestinationDraftStore } from '../../store/destinationDraftStore';
-import { Destination } from '../../types/api';
+import { Destination, MediaMetadataResponse } from '../../types/api';
 
 export function DestinationSummaryScreen({ navigation }: AppScreenProps<'DestinationSummary'>) {
   const draft = useDestinationDraftStore();
   const saveMutation = useSaveDestinationMutation();
   const [savedDestination, setSavedDestination] = useState<Destination | null>(null);
+  const [uploadedMedia, setUploadedMedia] = useState<MediaMetadataResponse | null>(
+    draft.stagedPhoto?.uploadedMetadata ?? null,
+  );
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const uploadStagedPhotoForDestination = async (destinationId: string) => {
+    if (!draft.stagedPhoto || draft.stagedPhoto.uploadStatus === 'UPLOADED') {
+      return;
+    }
+    setUploadingMedia(true);
+    draft.patchDraft({
+      stagedPhoto: {
+        ...draft.stagedPhoto,
+        uploadStatus: 'UPLOADING',
+        errorMessage: undefined,
+      },
+    });
+    try {
+      const metadata = await mediaService.uploadReferencePhoto(draft.stagedPhoto, {
+        category:
+          draft.stagedPhoto.category ??
+          (draft.preferredHandoverPointId ? 'HANDOVER_POINT' : 'ENTRANCE'),
+        destinationId,
+        entranceId: draft.preferredEntranceId,
+        handoverPointId: draft.preferredHandoverPointId,
+      });
+      setUploadedMedia(metadata);
+      draft.patchDraft({
+        stagedPhoto: {
+          ...draft.stagedPhoto,
+          uploadStatus: 'UPLOADED',
+          mediaId: metadata.id,
+          uploadedMetadata: metadata,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Destination saved, but photo upload failed. Please retry.';
+      draft.patchDraft({
+        stagedPhoto: {
+          ...draft.stagedPhoto,
+          uploadStatus: 'FAILED',
+          errorMessage: message,
+        },
+      });
+      throw new Error(message);
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
 
   const handleSave = async () => {
     setSaveError(null);
     try {
-      const result = await saveMutation.mutateAsync({
-        id: draft.editingDestinationId,
-        payload: {
-          name: draft.name,
-          address: draft.address,
-          buildingId: draft.buildingId,
-          buildingName: draft.buildingName || null,
-          tower: draft.tower || null,
-          floor: draft.floor || null,
-          flatNumber: draft.flatNumber || null,
-          landmarkNotes: draft.landmarkNotes || null,
-          coordinate: draft.coordinate,
-          preferredEntranceId: draft.preferredEntranceId,
-          preferredHandoverPointId: draft.preferredHandoverPointId,
-        },
-      });
-      setSavedDestination(result);
+      let destinationResult = savedDestination;
+      if (!destinationResult) {
+        destinationResult = await saveMutation.mutateAsync({
+          id: draft.editingDestinationId,
+          payload: {
+            name: draft.name,
+            address: draft.address,
+            buildingId: draft.buildingId,
+            buildingName: draft.buildingName || null,
+            tower: draft.tower || null,
+            floor: draft.floor || null,
+            flatNumber: draft.flatNumber || null,
+            landmarkNotes: draft.landmarkNotes || null,
+            coordinate: draft.coordinate,
+            preferredEntranceId: draft.preferredEntranceId,
+            preferredHandoverPointId: draft.preferredHandoverPointId,
+          },
+        });
+        setSavedDestination(destinationResult);
+        draft.patchDraft({ editingDestinationId: destinationResult.id });
+      }
+
+      if (draft.stagedPhoto && draft.stagedPhoto.uploadStatus !== 'UPLOADED') {
+        await uploadStagedPhotoForDestination(destinationResult.id);
+      }
     } catch (err) {
-      if (err instanceof ApiClientError) {
+      if (err instanceof ApiClientError || err instanceof Error) {
         setSaveError(err.message);
       } else {
         setSaveError('Failed to save destination. Check your connection and try again.');
@@ -103,12 +164,19 @@ export function DestinationSummaryScreen({ navigation }: AppScreenProps<'Destina
       </View>
 
       {draft.stagedPhoto ? (
-        <View style={styles.photoBox}>
-          <Text style={styles.photoTitle}>Staged Reference Photograph</Text>
+        <View style={styles.photoBox} testID="summary-photo-card">
+          <Text style={styles.photoTitle}>
+            {uploadedMedia ? 'Confirmed Reference Photograph' : 'Staged Reference Photograph'}
+          </Text>
           <Image source={{ uri: draft.stagedPhoto.uri }} style={styles.photoThumb} />
-          <Text style={styles.photoMeta}>
+          <Text style={styles.photoMeta} testID="summary-photo-status">
             {draft.stagedPhoto.fileName} ({draft.stagedPhoto.uploadStatus})
           </Text>
+          {uploadedMedia ? (
+            <Text style={styles.photoMeta} testID="summary-uploaded-media-id">
+              Media ID: {uploadedMedia.id} • SHA-256: {uploadedMedia.sha256Checksum?.slice(0, 12) ?? 'pending'}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -116,15 +184,39 @@ export function DestinationSummaryScreen({ navigation }: AppScreenProps<'Destina
         <View style={styles.actions}>
           <PrimaryButton
             testID="btn-save-destination"
-            title={draft.editingDestinationId ? 'Update Destination' : 'Save Destination'}
+            title={
+              draft.stagedPhoto
+                ? draft.editingDestinationId
+                  ? 'Update Destination & Upload Photo'
+                  : 'Save Destination & Upload Photo'
+                : draft.editingDestinationId
+                  ? 'Update Destination'
+                  : 'Save Destination'
+            }
             onPress={handleSave}
-            loading={saveMutation.isPending}
+            loading={saveMutation.isPending || uploadingMedia}
           />
           <View style={styles.spacer} />
           <PrimaryButton
             title="Edit Details"
             variant="secondary"
             onPress={() => navigation.navigate('AddressDetails')}
+          />
+        </View>
+      ) : draft.stagedPhoto && draft.stagedPhoto.uploadStatus !== 'UPLOADED' ? (
+        <View style={styles.actions}>
+          <PrimaryButton
+            testID="btn-retry-photo-upload"
+            title="Retry Photo Upload"
+            onPress={handleSave}
+            loading={uploadingMedia}
+          />
+          <View style={styles.spacer} />
+          <PrimaryButton
+            testID="btn-finish-home"
+            title="Skip & Back to Customer Home"
+            variant="secondary"
+            onPress={handleDone}
           />
         </View>
       ) : (
