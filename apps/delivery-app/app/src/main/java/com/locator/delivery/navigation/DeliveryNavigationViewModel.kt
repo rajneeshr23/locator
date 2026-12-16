@@ -4,10 +4,25 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.locator.delivery.location.CoordinateSample
 import com.locator.delivery.location.DeliveryLocationCoordinator
+import com.locator.delivery.offline.CacheFreshnessStatus
+import com.locator.delivery.offline.CachedPhotoContent
+import com.locator.delivery.offline.ConnectivityObserver
+import com.locator.delivery.offline.LoadedOfflineBundle
+import com.locator.delivery.offline.NetworkConnectivityLevel
+import com.locator.delivery.offline.OfflineBundleManager
+import com.locator.delivery.offline.OfflineMapPackageManager
+import com.locator.delivery.offline.OfflineSyncEngine
+import com.locator.delivery.offline.OfflineTileProgress
+import com.locator.delivery.offline.OutboxSyncStatus
+import com.locator.delivery.offline.StorageUsageBreakdown
+import com.locator.delivery.offline.SyncConnectivityState
+import com.locator.delivery.offline.SyncOutboxEntity
+import com.locator.delivery.offline.deriveSyncConnectivityState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 data class DeliveryNavigationUiState(
@@ -29,14 +44,30 @@ data class DeliveryNavigationUiState(
     val progress: TurnByTurnProgress = TurnByTurnProgress(),
     val recalculationCount: Int = 0,
     val trackingActive: Boolean = false,
-    val deliveryCompleted: Boolean = false
+    val deliveryCompleted: Boolean = false,
+    val networkConnectivityLevel: NetworkConnectivityLevel = NetworkConnectivityLevel.ONLINE,
+    val syncConnectivityState: SyncConnectivityState = SyncConnectivityState.ONLINE,
+    val cachedBundle: LoadedOfflineBundle? = null,
+    val offlineFreshnessStatus: CacheFreshnessStatus? = null,
+    val offlineCapabilityWarning: String? = null,
+    val offlineTileProgress: OfflineTileProgress? = null,
+    val storageUsage: StorageUsageBreakdown? = null,
+    val openedPhoto: CachedPhotoContent? = null,
+    val outboxItems: List<SyncOutboxEntity> = emptyList(),
+    val conflictItems: List<SyncOutboxEntity> = emptyList(),
+    val lastFeedbackQueuedMessage: String? = null
 )
 
 class DeliveryNavigationViewModel(
     private val repository: DeliveryNavigationRepository,
     private val navigationEngine: TurnByTurnNavigationEngine = LocatorTurnByTurnEngine(),
     private val locationCoordinator: DeliveryLocationCoordinator? = null,
-    private val customScope: CoroutineScope? = null
+    private val customScope: CoroutineScope? = null,
+    private val offlineBundleManager: OfflineBundleManager? = null,
+    private val offlineMapManager: OfflineMapPackageManager? = null,
+    private val connectivityObserver: ConnectivityObserver? = null,
+    private val offlineSyncEngine: OfflineSyncEngine? = null,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
     private val scope: CoroutineScope
@@ -44,6 +75,63 @@ class DeliveryNavigationViewModel(
 
     private val _uiState = MutableStateFlow(DeliveryNavigationUiState())
     val uiState: StateFlow<DeliveryNavigationUiState> = _uiState.asStateFlow()
+
+    init {
+        connectivityObserver?.let { observer ->
+            scope.launch {
+                observer.connectivity.collectLatest { level ->
+                    val prev = _uiState.value.networkConnectivityLevel
+                    _uiState.value = _uiState.value.copy(networkConnectivityLevel = level)
+                    recomputeSyncState()
+                    if (level == NetworkConnectivityLevel.ONLINE && prev != NetworkConnectivityLevel.ONLINE) {
+                        val hasPending = _uiState.value.outboxItems.any {
+                            it.status == OutboxSyncStatus.PENDING.name || it.status == OutboxSyncStatus.FAILED.name
+                        }
+                        if (hasPending) {
+                            syncOfflineOutboxNow()
+                        }
+                    }
+                }
+            }
+        }
+        offlineBundleManager?.let { bundleMgr ->
+            scope.launch {
+                bundleMgr.observeOutbox().collectLatest { items ->
+                    val conflicts = items.filter { it.status == OutboxSyncStatus.CONFLICT_NEEDS_REVIEW.name }
+                    _uiState.value = _uiState.value.copy(
+                        outboxItems = items,
+                        conflictItems = conflicts
+                    )
+                    recomputeSyncState()
+                }
+            }
+        }
+        offlineMapManager?.let { mapMgr ->
+            scope.launch {
+                mapMgr.activeProgress.collectLatest { progress ->
+                    _uiState.value = _uiState.value.copy(offlineTileProgress = progress)
+                }
+            }
+        }
+    }
+
+    private fun recomputeSyncState() {
+        val state = _uiState.value
+        val pendingCount = state.outboxItems.count {
+            it.status == OutboxSyncStatus.PENDING.name ||
+                it.status == OutboxSyncStatus.SYNCING.name ||
+                it.status == OutboxSyncStatus.FAILED.name
+        }
+        val conflictCount = state.conflictItems.size
+        val syncedCount = state.outboxItems.count { it.status == OutboxSyncStatus.SYNCED.name }
+        val derived = deriveSyncConnectivityState(
+            networkLevel = state.networkConnectivityLevel,
+            pendingCount = pendingCount,
+            conflictCount = conflictCount,
+            syncedCount = syncedCount
+        )
+        _uiState.value = _uiState.value.copy(syncConnectivityState = derived)
+    }
 
     fun loadAssignments() {
         scope.launch {
@@ -73,6 +161,23 @@ class DeliveryNavigationViewModel(
                 selectedAssignment = assignment,
                 deliveryCompleted = assignment.status == "DELIVERED" || assignment.status == "COMPLETED"
             )
+            val existingCached = offlineBundleManager?.let { runCatching { it.loadCachedBundle(assignment.id) }.getOrNull() }
+            if (_uiState.value.networkConnectivityLevel == NetworkConnectivityLevel.OFFLINE && existingCached != null) {
+                val cap = offlineMapManager?.assessOfflineNavigationCapability(existingCached.entity, false, clockMs())
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    destinationDetail = existingCached.destination,
+                    activeRoute = existingCached.route,
+                    selectedEntranceId = existingCached.entity.entranceId,
+                    selectedHandoverPointId = existingCached.entity.handoverPointId,
+                    cachedBundle = existingCached,
+                    offlineFreshnessStatus = existingCached.freshnessStatus,
+                    offlineCapabilityWarning = cap?.warningMessage,
+                    currentScreen = DeliveryNavScreen.ROUTE_PREVIEW
+                )
+                refreshStorageUsageInternal()
+                return@launch
+            }
             runCatching {
                 val dest = repository.fetchDestination(assignment.destinationId)
                 val (entrances, handovers) = if (!dest.buildingId.isNullOrBlank()) {
@@ -108,13 +213,33 @@ class DeliveryNavigationViewModel(
                     handoverRecommendation = recommendation,
                     selectedEntranceId = defaultEntrance,
                     selectedHandoverPointId = defaultHandover,
+                    cachedBundle = existingCached,
+                    offlineFreshnessStatus = existingCached?.freshnessStatus,
                     currentScreen = DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT
                 )
+                refreshStorageUsageInternal()
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.message ?: "Failed to load destination details"
-                )
+                if (existingCached != null) {
+                    val cap = offlineMapManager?.assessOfflineNavigationCapability(existingCached.entity, false, clockMs())
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        destinationDetail = existingCached.destination,
+                        activeRoute = existingCached.route,
+                        selectedEntranceId = existingCached.entity.entranceId,
+                        selectedHandoverPointId = existingCached.entity.handoverPointId,
+                        cachedBundle = existingCached,
+                        offlineFreshnessStatus = existingCached.freshnessStatus,
+                        offlineCapabilityWarning = cap?.warningMessage,
+                        currentScreen = DeliveryNavScreen.ROUTE_PREVIEW,
+                        errorMessage = null
+                    )
+                    refreshStorageUsageInternal()
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "Failed to load destination details"
+                    )
+                }
             }
         }
     }
@@ -196,25 +321,36 @@ class DeliveryNavigationViewModel(
 
     fun startTurnByTurnNavigation() {
         val state = _uiState.value
-        val route = state.activeRoute ?: return
+        val route = state.activeRoute ?: state.cachedBundle?.route ?: return
         val assignment = state.selectedAssignment ?: return
 
         navigationEngine.startNavigation(route, state.selectedAlternativeIndex)
         val initialTick = navigationEngine.updateLocation(state.currentLocation)
         val startedTracking = locationCoordinator?.startTracking(assignment.id, scope) ?: false
+        val cap = state.cachedBundle?.let {
+            offlineMapManager?.assessOfflineNavigationCapability(it.entity, initialTick.progress.offRouteDetected, clockMs())
+        }
 
         _uiState.value = state.copy(
+            activeRoute = route,
             currentScreen = DeliveryNavScreen.ACTIVE_NAVIGATION,
             progress = initialTick.progress,
             trackingActive = startedTracking,
+            offlineCapabilityWarning = if (state.networkConnectivityLevel == NetworkConnectivityLevel.OFFLINE) {
+                cap?.warningMessage ?: "Offline mode: using cached route and guidance."
+            } else {
+                cap?.warningMessage
+            },
             errorMessage = null
         )
 
-        scope.launch {
-            runCatching { repository.updateDeliveryStatus(assignment.id, "EN_ROUTE") }
-                .onSuccess { updated ->
-                    _uiState.value = _uiState.value.copy(selectedAssignment = updated)
-                }
+        if (state.networkConnectivityLevel != NetworkConnectivityLevel.OFFLINE) {
+            scope.launch {
+                runCatching { repository.updateDeliveryStatus(assignment.id, "EN_ROUTE") }
+                    .onSuccess { updated ->
+                        _uiState.value = _uiState.value.copy(selectedAssignment = updated)
+                    }
+            }
         }
     }
 
@@ -222,17 +358,44 @@ class DeliveryNavigationViewModel(
         val state = _uiState.value
         val route = state.activeRoute ?: return
         val tick = navigationEngine.updateLocation(coordinate)
+        val capability = state.cachedBundle?.let {
+            offlineMapManager?.assessOfflineNavigationCapability(it.entity, tick.progress.offRouteDetected, clockMs())
+        }
+        val warning = if (state.networkConnectivityLevel == NetworkConnectivityLevel.OFFLINE) {
+            capability?.warningMessage
+        } else {
+            state.offlineCapabilityWarning
+        }
         _uiState.value = state.copy(
             currentLocation = coordinate,
-            progress = tick.progress
+            progress = tick.progress,
+            offlineCapabilityWarning = warning
         )
 
         if (tick.shouldRecalculate) {
-            triggerRouteRecalculation(route, coordinate, "Off-route deviation (${tick.progress.offRouteDistanceMeters}m)")
+            if (state.networkConnectivityLevel == NetworkConnectivityLevel.OFFLINE && capability?.canRecalculateOffRoute != true) {
+                _uiState.value = _uiState.value.copy(
+                    offlineCapabilityWarning = capability?.warningMessage
+                        ?: "Off-route while offline: cached map tiles do not include offline navigation routing tiles."
+                )
+            } else {
+                triggerRouteRecalculation(route, coordinate, "Off-route deviation (${tick.progress.offRouteDistanceMeters}m)")
+            }
         }
     }
 
     fun triggerRouteRecalculation(route: NavigationRoute, currentLocation: CoordinateSample, reason: String) {
+        val state = _uiState.value
+        if (state.networkConnectivityLevel == NetworkConnectivityLevel.OFFLINE) {
+            val capability = offlineMapManager?.assessOfflineNavigationCapability(state.cachedBundle?.entity, true, clockMs())
+            if (capability?.canRecalculateOffRoute != true) {
+                _uiState.value = state.copy(
+                    offlineCapabilityWarning = capability?.warningMessage
+                        ?: "Offline route recalculation unavailable without downloaded navigation routing tiles."
+                )
+                return
+            }
+        }
         scope.launch {
             runCatching {
                 repository.recalculateRoute(
@@ -274,7 +437,26 @@ class DeliveryNavigationViewModel(
     }
 
     fun completeActiveDelivery(handoverNote: String? = null) {
-        val assignment = _uiState.value.selectedAssignment ?: return
+        val state = _uiState.value
+        val assignment = state.selectedAssignment ?: return
+        val bundleMgr = offlineBundleManager
+        if (state.networkConnectivityLevel == NetworkConnectivityLevel.OFFLINE && bundleMgr != null) {
+            scope.launch {
+                val entry = bundleMgr.queueHandoverCompleted(
+                    deliveryId = assignment.id,
+                    handoverPointId = state.selectedHandoverPointId,
+                    notes = handoverNote
+                )
+                navigationEngine.stopNavigation()
+                locationCoordinator?.stopTracking()
+                _uiState.value = _uiState.value.copy(
+                    trackingActive = false,
+                    deliveryCompleted = true,
+                    lastFeedbackQueuedMessage = "Completion queued offline (${entry.idempotencyKey.take(8)})"
+                )
+            }
+            return
+        }
         scope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             runCatching { repository.completeDelivery(assignment.id, handoverNote) }
@@ -294,6 +476,135 @@ class DeliveryNavigationViewModel(
                         errorMessage = err.message ?: "Failed to complete delivery"
                     )
                 }
+        }
+    }
+
+    fun downloadOfflineBundle(preferredLanguage: String = "hi", includeNavigationTiles: Boolean = false) {
+        val state = _uiState.value
+        val bundleMgr = offlineBundleManager ?: return
+        val assignment = state.selectedAssignment ?: return
+        val destination = state.destinationDetail ?: return
+        val route = state.activeRoute ?: return
+        val entrance = state.entrances.firstOrNull { it.id == state.selectedEntranceId }
+        val handover = state.handoverPoints.firstOrNull { it.id == state.selectedHandoverPointId }
+
+        scope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            runCatching {
+                bundleMgr.downloadDeliveryBundle(
+                    deliveryId = assignment.id,
+                    destination = destination,
+                    selectedEntrance = entrance,
+                    selectedHandover = handover,
+                    route = route,
+                    preferredLanguage = preferredLanguage,
+                    includeNavigationTiles = includeNavigationTiles
+                )
+            }.onSuccess { loaded ->
+                val cap = offlineMapManager?.assessOfflineNavigationCapability(loaded.entity, false, clockMs())
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    cachedBundle = loaded,
+                    offlineFreshnessStatus = loaded.freshnessStatus,
+                    offlineCapabilityWarning = cap?.warningMessage
+                )
+                refreshStorageUsageInternal()
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = err.message ?: "Failed to download offline bundle"
+                )
+            }
+        }
+    }
+
+    fun cancelOfflineDownload() {
+        val deliveryId = _uiState.value.selectedAssignment?.id ?: return
+        offlineMapManager?.cancelDownload("delivery-$deliveryId")
+    }
+
+    fun retryOfflineDownload(preferredLanguage: String = "hi", includeNavigationTiles: Boolean = false) {
+        downloadOfflineBundle(preferredLanguage, includeNavigationTiles)
+    }
+
+    fun evictOfflineBundle(evictAll: Boolean = false) {
+        val bundleMgr = offlineBundleManager ?: return
+        val deliveryId = _uiState.value.selectedAssignment?.id
+        scope.launch {
+            if (evictAll) {
+                bundleMgr.evictAllCache()
+            } else if (deliveryId != null) {
+                bundleMgr.evictDeliveryCache(deliveryId)
+            }
+            _uiState.value = _uiState.value.copy(
+                cachedBundle = null,
+                offlineFreshnessStatus = null,
+                openedPhoto = null
+            )
+            refreshStorageUsageInternal()
+        }
+    }
+
+    fun refreshStorageUsage() {
+        scope.launch { refreshStorageUsageInternal() }
+    }
+
+    private suspend fun refreshStorageUsageInternal() {
+        val usage = offlineBundleManager?.let { runCatching { it.getStorageUsageBreakdown() }.getOrNull() }
+        if (usage != null) {
+            _uiState.value = _uiState.value.copy(storageUsage = usage)
+        }
+    }
+
+    fun openCachedPhoto(mediaId: String) {
+        val bundleMgr = offlineBundleManager ?: return
+        scope.launch {
+            val content = runCatching { bundleMgr.openCachedPhoto(mediaId) }.getOrNull()
+            if (content == null) {
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = "Cached photo $mediaId missing or failed SHA-256 verification"
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(openedPhoto = content, errorMessage = null)
+            }
+        }
+    }
+
+    fun closeCachedPhoto() {
+        _uiState.value = _uiState.value.copy(openedPhoto = null)
+    }
+
+    fun reportIncorrectEntranceOffline(
+        reportType: String = "INCORRECT_ENTRANCE",
+        description: String,
+        actionSuffix: String = clockMs().toString()
+    ) {
+        val bundleMgr = offlineBundleManager ?: return
+        val state = _uiState.value
+        val assignment = state.selectedAssignment ?: return
+        scope.launch {
+            val entry = bundleMgr.queueIncorrectEntranceReport(
+                deliveryId = assignment.id,
+                buildingId = state.destinationDetail?.buildingId,
+                entranceId = state.selectedEntranceId,
+                reportType = reportType,
+                description = description,
+                actionSuffix = actionSuffix
+            )
+            _uiState.value = _uiState.value.copy(
+                lastFeedbackQueuedMessage = "Incorrect entrance report queued (${entry.idempotencyKey.take(8)})"
+            )
+            if (state.networkConnectivityLevel == NetworkConnectivityLevel.ONLINE && offlineSyncEngine != null) {
+                offlineSyncEngine.processPendingOutbox()
+            }
+        }
+    }
+
+    fun syncOfflineOutboxNow() {
+        val engine = offlineSyncEngine ?: return
+        scope.launch {
+            engine.processPendingOutbox()
+            recomputeSyncState()
         }
     }
 

@@ -19,18 +19,27 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.locator.delivery.offline.CacheFreshnessStatus
+import com.locator.delivery.offline.OfflineTileDownloadStatus
+import com.locator.delivery.offline.SyncConnectivityState
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,7 +57,15 @@ fun DeliveryPartnerNavigationRoot(
     onRecalculate: () -> Unit,
     onMarkArrived: () -> Unit,
     onCompleteDelivery: () -> Unit,
-    onBackTo: (DeliveryNavScreen) -> Unit
+    onBackTo: (DeliveryNavScreen) -> Unit,
+    onDownloadOfflineBundle: () -> Unit = {},
+    onCancelOfflineDownload: () -> Unit = {},
+    onRetryOfflineDownload: () -> Unit = {},
+    onEvictOfflineCache: () -> Unit = {},
+    onOpenCachedPhoto: (String) -> Unit = {},
+    onDismissCachedPhoto: () -> Unit = {},
+    onReportIncorrectEntrance: (String) -> Unit = {},
+    onSyncOutboxNow: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -61,6 +78,15 @@ fun DeliveryPartnerNavigationRoot(
                             DeliveryNavScreen.ROUTE_PREVIEW -> "Route Preview & Alternatives"
                             DeliveryNavScreen.ACTIVE_NAVIGATION -> "Turn-by-Turn Navigation"
                         }
+                    )
+                },
+                actions = {
+                    SyncConnectivityBadge(
+                        state = state.syncConnectivityState,
+                        pendingCount = state.outboxItems.count {
+                            it.status == "PENDING" || it.status == "SYNCING" || it.status == "FAILED"
+                        },
+                        onSyncClick = onSyncOutboxNow
                     )
                 }
             )
@@ -98,8 +124,10 @@ fun DeliveryPartnerNavigationRoot(
             when (state.currentScreen) {
                 DeliveryNavScreen.ASSIGNMENTS -> AssignmentsScreen(
                     assignments = state.assignments,
+                    state = state,
                     onRefresh = onRefreshAssignments,
-                    onSelect = onSelectAssignment
+                    onSelect = onSelectAssignment,
+                    onSyncNow = onSyncOutboxNow
                 )
                 DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT -> EntranceHandoverScreen(
                     state = state,
@@ -113,6 +141,10 @@ fun DeliveryPartnerNavigationRoot(
                     state = state,
                     onSelectAlternative = onSelectAlternative,
                     onStartNavigation = onStartNavigation,
+                    onDownloadOffline = onDownloadOfflineBundle,
+                    onCancelDownload = onCancelOfflineDownload,
+                    onRetryDownload = onRetryOfflineDownload,
+                    onEvictCache = onEvictOfflineCache,
                     onBack = { onBackTo(DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT) }
                 )
                 DeliveryNavScreen.ACTIVE_NAVIGATION -> ActiveNavigationScreen(
@@ -120,6 +152,10 @@ fun DeliveryPartnerNavigationRoot(
                     onRecalculate = onRecalculate,
                     onMarkArrived = onMarkArrived,
                     onCompleteDelivery = onCompleteDelivery,
+                    onOpenCachedPhoto = onOpenCachedPhoto,
+                    onDismissCachedPhoto = onDismissCachedPhoto,
+                    onReportIncorrectEntrance = onReportIncorrectEntrance,
+                    onSyncOutboxNow = onSyncOutboxNow,
                     onExit = { onBackTo(DeliveryNavScreen.ROUTE_PREVIEW) }
                 )
             }
@@ -130,8 +166,10 @@ fun DeliveryPartnerNavigationRoot(
 @Composable
 private fun AssignmentsScreen(
     assignments: List<DeliveryAssignment>,
+    state: DeliveryNavigationUiState,
     onRefresh: () -> Unit,
-    onSelect: (DeliveryAssignment) -> Unit
+    onSelect: (DeliveryAssignment) -> Unit,
+    onSyncNow: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -139,9 +177,33 @@ private fun AssignmentsScreen(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Assigned Deliveries (${assignments.size})", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = onRefresh) { Text("Refresh") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.syncConnectivityState == SyncConnectivityState.SYNC_PENDING) {
+                OutlinedButton(onClick = onSyncNow) { Text("Sync") }
+            }
+            OutlinedButton(onClick = onRefresh) { Text("Refresh") }
+        }
     }
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(8.dp))
+    if (state.conflictItems.isNotEmpty()) {
+        Surface(
+            color = Color(0xFFFEE2E2),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+        ) {
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(
+                    "Sync Conflict Needs Review (${state.conflictItems.size})",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF991B1B)
+                )
+                state.conflictItems.firstOrNull()?.conflictReason?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF7F1D1D))
+                }
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(4.dp))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(assignments, key = { it.id }) { item ->
             Card(
@@ -151,10 +213,14 @@ private fun AssignmentsScreen(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Delivery #${item.id.take(8)}", fontWeight = FontWeight.Bold)
-                        VerificationBadge(status = item.status)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SyncConnectivityBadge(state = state.syncConnectivityState, pendingCount = 0, onSyncClick = onSyncNow)
+                            VerificationBadge(status = item.status)
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Destination ID: ${item.destinationId}", style = MaterialTheme.typography.bodySmall)
@@ -330,6 +396,10 @@ private fun ColumnScope.RoutePreviewScreen(
     state: DeliveryNavigationUiState,
     onSelectAlternative: (Int?) -> Unit,
     onStartNavigation: () -> Unit,
+    onDownloadOffline: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRetryDownload: () -> Unit,
+    onEvictCache: () -> Unit,
     onBack: () -> Unit
 ) {
     val route = state.activeRoute ?: return
@@ -366,6 +436,16 @@ private fun ColumnScope.RoutePreviewScreen(
         item {
             route.lastFiftyMetersGuidance?.let { Last50mGuidanceCard(it) }
         }
+
+        item {
+            OfflinePackageCard(
+                state = state,
+                onDownload = onDownloadOffline,
+                onCancel = onCancelDownload,
+                onRetry = onRetryDownload,
+                onEvict = onEvictCache
+            )
+        }
     }
 
     Spacer(modifier = Modifier.height(8.dp))
@@ -376,63 +456,274 @@ private fun ColumnScope.RoutePreviewScreen(
 }
 
 @Composable
+private fun OfflinePackageCard(
+    state: DeliveryNavigationUiState,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onEvict: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Offline Destination Package", fontWeight = FontWeight.Bold)
+                state.offlineFreshnessStatus?.let { freshness ->
+                    VerificationBadge(status = freshness.name)
+                }
+            }
+
+            if (state.offlineFreshnessStatus == CacheFreshnessStatus.EXPIRED ||
+                state.offlineFreshnessStatus == CacheFreshnessStatus.STALE_WARNING
+            ) {
+                Text(
+                    "Warning: Cached bundle freshness is ${state.offlineFreshnessStatus}. Refresh while online before relying on directions.",
+                    color = Color(0xFFB45309),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            state.offlineTileProgress?.let { progress ->
+                Text(
+                    "Map Package (${progress.regionId}): ${progress.status.name} (${progress.progressPercent}%)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                LinearProgressIndicator(
+                    progress = { (progress.progressPercent.coerceIn(0, 100)) / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            state.storageUsage?.let { usage ->
+                Text(
+                    "Storage: ${usage.totalMegabytes} MB " +
+                        "(Tiles ${usage.mapTilesBytes / 1024} KB, Photos ${usage.photosBytes / 1024} KB, DB ${usage.databaseBytes / 1024} KB)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            state.offlineCapabilityWarning?.let { warning ->
+                Text(warning, style = MaterialTheme.typography.bodySmall, color = Color(0xFF92400E))
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val downloading = state.offlineTileProgress?.status == OfflineTileDownloadStatus.DOWNLOADING
+                if (downloading) {
+                    OutlinedButton(onClick = onCancel) { Text("Cancel") }
+                } else {
+                    Button(onClick = if (state.offlineTileProgress?.status == OfflineTileDownloadStatus.FAILED) onRetry else onDownload) {
+                        Text(
+                            if (state.offlineTileProgress?.status == OfflineTileDownloadStatus.FAILED) {
+                                "Retry Offline Download"
+                            } else if (state.cachedBundle != null) {
+                                "Refresh Offline Bundle"
+                            } else {
+                                "Download Offline Bundle"
+                            }
+                        )
+                    }
+                }
+                if (state.cachedBundle != null || (state.storageUsage?.totalBytes ?: 0L) > 0L) {
+                    OutlinedButton(onClick = onEvict) { Text("Evict Cache") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ActiveNavigationScreen(
     state: DeliveryNavigationUiState,
     onRecalculate: () -> Unit,
     onMarkArrived: () -> Unit,
     onCompleteDelivery: () -> Unit,
+    onOpenCachedPhoto: (String) -> Unit,
+    onDismissCachedPhoto: () -> Unit,
+    onReportIncorrectEntrance: (String) -> Unit,
+    onSyncOutboxNow: () -> Unit,
     onExit: () -> Unit
 ) {
     val route = state.activeRoute ?: return
     val progress = state.progress
+    var feedbackNote by remember { mutableStateOf("Entrance gate locked or mislabeled") }
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth()
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = progress.activeStep?.instruction ?: route.instructions.firstOrNull() ?: "Follow route",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    "Remaining: ${progress.remainingDistanceMeters.roundToInt()} m • " +
-                        "ETA: ${(progress.remainingDurationSeconds / 60).coerceAtLeast(1)} min • " +
-                        "Tracking: ${if (state.trackingActive) "LIVE" else "PAUSED"}"
-                )
-                if (progress.offRouteDetected) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        "Off-route (${progress.offRouteDistanceMeters.roundToInt()}m) — Recalculations: ${state.recalculationCount}",
-                        color = Color(0xFFB45309),
-                        fontWeight = FontWeight.SemiBold
-                    )
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = progress.activeStep?.instruction ?: route.instructions.firstOrNull() ?: "Follow route",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Remaining: ${progress.remainingDistanceMeters.roundToInt()} m • " +
+                                "ETA: ${(progress.remainingDurationSeconds / 60).coerceAtLeast(1)} min • " +
+                                "Tracking: ${if (state.trackingActive) "LIVE" else "PAUSED"}"
+                        )
+                        if (progress.offRouteDetected) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Off-route (${progress.offRouteDistanceMeters.roundToInt()}m) — Recalculations: ${state.recalculationCount}",
+                                color = Color(0xFFB45309),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            state.offlineCapabilityWarning?.let { warning ->
+                item {
+                    Surface(
+                        color = Color(0xFFFEF3C7),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = warning,
+                            color = Color(0xFF92400E),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
+            state.lastFeedbackQueuedMessage?.let { queued ->
+                item {
+                    Surface(
+                        color = Color(0xFFDBEAFE),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(queued, color = Color(0xFF1E40AF), style = MaterialTheme.typography.bodySmall)
+                            if (state.syncConnectivityState == SyncConnectivityState.SYNC_PENDING) {
+                                OutlinedButton(onClick = onSyncOutboxNow) { Text("Sync") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                route.lastFiftyMetersGuidance?.let { Last50mGuidanceCard(it) }
+            }
+
+            state.cachedBundle?.let { cached ->
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Offline Visual & Translated Cues", fontWeight = FontWeight.Bold)
+                                VerificationBadge(status = cached.freshnessStatus.name)
+                            }
+                            cached.visualInstructions.forEach { cue ->
+                                Text("• $cue", style = MaterialTheme.typography.bodySmall)
+                            }
+                            cached.translatedTemplates.forEach { (key, value) ->
+                                Text("$key: $value", style = MaterialTheme.typography.bodySmall, color = Color(0xFF1E3A8A))
+                            }
+                            if (cached.photos.isNotEmpty()) {
+                                Text("Cached Reference Photos (${cached.photos.size})", fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    cached.photos.forEach { photo ->
+                                        OutlinedButton(onClick = { onOpenCachedPhoto(photo.mediaId) }) {
+                                            Text("View ${photo.category}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.openedPhoto?.let { opened ->
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Cached Photo Loaded (${opened.metadata.category})", fontWeight = FontWeight.Bold)
+                                OutlinedButton(onClick = onDismissCachedPhoto) { Text("Close") }
+                            }
+                            Text(
+                                "Bytes: ${opened.bytes.size} • SHA-256 verified: ${opened.checksumVerified} • Expired: ${opened.isExpired}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            opened.metadata.caption?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Offline Entrance Issue Report", fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = feedbackNote,
+                            onValueChange = { feedbackNote = it },
+                            label = { Text("Issue details") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = { onReportIncorrectEntrance(feedbackNote) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Report Incorrect Entrance")
+                        }
+                    }
+                }
+            }
+
+            if (progress.arrivedAtTarget) {
+                item {
+                    Surface(
+                        color = Color(0xFFDCFCE7),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (state.deliveryCompleted) "Delivery Completed" else "Arrived within target entrance zone!",
+                            color = Color(0xFF166534),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
             }
         }
-
-        route.lastFiftyMetersGuidance?.let { Last50mGuidanceCard(it) }
-
-        if (progress.arrivedAtTarget) {
-            Surface(
-                color = Color(0xFFDCFCE7),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = if (state.deliveryCompleted) "Delivery Completed" else "Arrived within target entrance zone!",
-                    color = Color(0xFF166534),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onRecalculate, modifier = Modifier.weight(1f)) { Text("Recalculate") }
@@ -448,6 +739,41 @@ private fun ActiveNavigationScreen(
                 Text(if (state.deliveryCompleted) "Completed" else "Complete Delivery")
             }
         }
+    }
+}
+
+@Composable
+private fun SyncConnectivityBadge(
+    state: SyncConnectivityState,
+    pendingCount: Int = 0,
+    onSyncClick: () -> Unit = {}
+) {
+    val (bg, fg, label) = when (state) {
+        SyncConnectivityState.ONLINE -> Triple(Color(0xFFDCFCE7), Color(0xFF166534), "ONLINE")
+        SyncConnectivityState.LIMITED_CONNECTIVITY -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), "LIMITED")
+        SyncConnectivityState.OFFLINE -> Triple(Color(0xFFFEE2E2), Color(0xFF991B1B), "OFFLINE")
+        SyncConnectivityState.SYNC_PENDING -> Triple(
+            Color(0xFFDBEAFE),
+            Color(0xFF1E40AF),
+            if (pendingCount > 0) "SYNC PENDING ($pendingCount)" else "SYNC PENDING"
+        )
+        SyncConnectivityState.SYNCED -> Triple(Color(0xFFDCFCE7), Color(0xFF166534), "SYNCED")
+        SyncConnectivityState.CONFLICT_NEEDS_REVIEW -> Triple(Color(0xFFFEE2E2), Color(0xFF991B1B), "CONFLICT REVIEW")
+    }
+    Surface(
+        color = bg,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .padding(end = 6.dp)
+            .clickable { onSyncClick() }
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 

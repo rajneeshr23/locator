@@ -10,6 +10,11 @@ Kotlin Android module (`com.locator.delivery`) combining Phase 9 battery-aware l
   - `DeliveryNavigationApiClient`: Calls `/api/v1/deliveries`, `/api/v1/destinations/{id}`, `/api/v1/geospatial/buildings/{id}/details`, and `/api/v1/navigation/routes` (+ `/recalculate`).
   - `TurnByTurnNavigationEngine` & `LocatorTurnByTurnEngine` / `MapboxNavigationSdkAdapter`: Provider-independent off-route detection, ETA/distance progress, and arrival tracking.
   - `DeliveryNavigationViewModel` & `DeliveryNavigationScreens.kt`: Jetpack Compose flow across Assignment List, Entrance & Handover Selector (with verification badges), Route Preview & Alternative Selector, and Active Navigation (with Last-50m guidance card and delivery completion).
+- **Offline Persistence, Map Packages & Outbox Sync (`com.locator.delivery.offline`)**:
+  - `OfflineDatabase` (Room SQLite v2 with `MIGRATION_1_2` and exported schema under `app/schemas/`): Stores `CachedDeliveryBundleEntity` (destination, entrance, handover point, route geometry/steps, visual cues, translated templates, TTL freshness timestamps `FRESH` / `STALE_WARNING` / `EXPIRED`), `CachedReferencePhotoEntity` (local file paths + SHA-256 checksum verification), and `SyncOutboxEntity` (unique `idempotency_key` index).
+  - `OfflineMapPackageManager` & `MapboxOfflinePackageManager`: Downloads bounding-box map tiles (`0–100%` progress, cancel/retry, KB/MB storage accounting, manual eviction) and explicitly reports `canRecalculateOffRoute = false` with a warning banner whenever only corridor map tiles are cached (`navigationTilesReady = false`).
+  - `ConnectivityObserver` & `deriveSyncConnectivityState`: Exposes reactive header & card states (`ONLINE`, `LIMITED_CONNECTIVITY`, `OFFLINE`, `SYNC_PENDING`, `SYNCED`, `CONFLICT_NEEDS_REVIEW`).
+  - `OfflineSyncEngine` & `OfflineOutboxSyncWorker` (WorkManager): Queues location batches, `IncorrectEntranceReported`, and `HandoverCompleted` submissions with deterministic client-generated `idempotencyKey` + `X-Correlation-Id`, syncs automatically under `NetworkType.CONNECTED` with exponential backoff (`15s` base), and marks HTTP `409`/`410`/`422` conflicts as `CONFLICT_NEEDS_REVIEW` without infinite retries.
 
 ## Mapbox & Environment Setup
 

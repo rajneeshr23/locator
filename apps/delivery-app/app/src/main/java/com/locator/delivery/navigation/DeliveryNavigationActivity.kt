@@ -7,10 +7,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locator.delivery.BuildConfig
+import com.locator.delivery.offline.AndroidConnectivityObserver
+import com.locator.delivery.offline.MapboxOfflinePackageManager
+import com.locator.delivery.offline.OfflineBundleManager
+import com.locator.delivery.offline.OfflineDatabase
+import com.locator.delivery.offline.OfflineSyncEngine
+import com.locator.delivery.offline.WorkManagerOfflineScheduler
+import java.io.File
 
 class DeliveryNavigationActivity : ComponentActivity() {
 
     private var activeViewModel: DeliveryNavigationViewModel? = null
+    private var connectivityObserver: AndroidConnectivityObserver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,9 +32,32 @@ class DeliveryNavigationActivity : ComponentActivity() {
         } else {
             LocatorTurnByTurnEngine()
         }
+        val offlineDb = OfflineDatabase.createPersistent(applicationContext)
+        val mapPackageManager = MapboxOfflinePackageManager()
+        val connObserver = AndroidConnectivityObserver(applicationContext).also {
+            connectivityObserver = it
+        }
+        val scheduler = WorkManagerOfflineScheduler(applicationContext)
+        val bundleManager = OfflineBundleManager(
+            database = offlineDb,
+            mapPackageManager = mapPackageManager,
+            photoStorageDir = File(filesDir, "offline_photos"),
+            baseApiUrl = BuildConfig.LOCATOR_API_BASE_URL,
+            accessTokenProvider = { token },
+            syncScheduler = scheduler
+        )
+        val syncEngine = OfflineSyncEngine(
+            syncOutboxDao = offlineDb.syncOutboxDao(),
+            baseApiUrl = BuildConfig.LOCATOR_API_BASE_URL,
+            accessTokenProvider = { token }
+        )
         val vm = DeliveryNavigationViewModel(
             repository = repository,
-            navigationEngine = engine
+            navigationEngine = engine,
+            offlineBundleManager = bundleManager,
+            offlineMapManager = mapPackageManager,
+            connectivityObserver = connObserver,
+            offlineSyncEngine = syncEngine
         )
         activeViewModel = vm
         vm.loadAssignments()
@@ -51,10 +82,25 @@ class DeliveryNavigationActivity : ComponentActivity() {
                     },
                     onMarkArrived = vm::markArrivedAtGate,
                     onCompleteDelivery = { vm.completeActiveDelivery(null) },
-                    onBackTo = vm::navigateBackTo
+                    onBackTo = vm::navigateBackTo,
+                    onDownloadOfflineBundle = { vm.downloadOfflineBundle() },
+                    onCancelOfflineDownload = vm::cancelOfflineDownload,
+                    onRetryOfflineDownload = { vm.retryOfflineDownload() },
+                    onEvictOfflineCache = { vm.evictOfflineBundle() },
+                    onOpenCachedPhoto = vm::openCachedPhoto,
+                    onDismissCachedPhoto = vm::closeCachedPhoto,
+                    onReportIncorrectEntrance = { desc ->
+                        vm.reportIncorrectEntranceOffline(description = desc)
+                    },
+                    onSyncOutboxNow = vm::syncOfflineOutboxNow
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        connectivityObserver?.unregister()
+        super.onDestroy()
     }
 
     companion object {
