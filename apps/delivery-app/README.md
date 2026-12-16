@@ -15,6 +15,9 @@ Kotlin Android module (`com.locator.delivery`) combining Phase 9 battery-aware l
   - `OfflineMapPackageManager` & `MapboxOfflinePackageManager`: Downloads bounding-box map tiles (`0–100%` progress, cancel/retry, KB/MB storage accounting, manual eviction) and explicitly reports `canRecalculateOffRoute = false` with a warning banner whenever only corridor map tiles are cached (`navigationTilesReady = false`).
   - `ConnectivityObserver` & `deriveSyncConnectivityState`: Exposes reactive header & card states (`ONLINE`, `LIMITED_CONNECTIVITY`, `OFFLINE`, `SYNC_PENDING`, `SYNCED`, `CONFLICT_NEEDS_REVIEW`).
   - `OfflineSyncEngine` & `OfflineOutboxSyncWorker` (WorkManager): Queues location batches, `IncorrectEntranceReported`, and `HandoverCompleted` submissions with deterministic client-generated `idempotencyKey` + `X-Correlation-Id`, syncs automatically under `NetworkType.CONNECTED` with exponential backoff (`15s` base), and marks HTTP `409`/`410`/`422` conflicts as `CONFLICT_NEEDS_REVIEW` without infinite retries.
+- **Multilingual In-Delivery Chat (`com.locator.delivery.communication`)**:
+  - `CommunicationApiClient`: Connects to `/api/v1/communications` + WebSocket STOMP (`/ws/communications`) and `/api/v1/translations/templates` + `/speech-translate`.
+  - Jetpack Compose `DeliveryChatPanel`: Displays original + translated text, delivery status (`SENT`/`DELIVERED`/`READ`), localized quick templates, user-visible `RECORD_AUDIO` privacy/in-memory audio notice, and automatic text-only fallback on voice refusal or timeout.
 
 ## Mapbox & Environment Setup
 

@@ -1,12 +1,15 @@
 package com.locator.delivery.navigation
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.locator.delivery.BuildConfig
+import com.locator.delivery.communication.CommunicationApiClient
 import com.locator.delivery.offline.AndroidConnectivityObserver
 import com.locator.delivery.offline.MapboxOfflinePackageManager
 import com.locator.delivery.offline.OfflineBundleManager
@@ -19,6 +22,12 @@ class DeliveryNavigationActivity : ComponentActivity() {
 
     private var activeViewModel: DeliveryNavigationViewModel? = null
     private var connectivityObserver: AndroidConnectivityObserver? = null
+
+    private val recordAudioLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        activeViewModel?.onMicrophonePermissionResult(granted)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,13 +60,18 @@ class DeliveryNavigationActivity : ComponentActivity() {
             baseApiUrl = BuildConfig.LOCATOR_API_BASE_URL,
             accessTokenProvider = { token }
         )
+        val commRepo = CommunicationApiClient(
+            baseApiUrl = BuildConfig.LOCATOR_API_BASE_URL,
+            accessTokenProvider = { token }
+        )
         val vm = DeliveryNavigationViewModel(
             repository = repository,
             navigationEngine = engine,
             offlineBundleManager = bundleManager,
             offlineMapManager = mapPackageManager,
             connectivityObserver = connObserver,
-            offlineSyncEngine = syncEngine
+            offlineSyncEngine = syncEngine,
+            communicationRepository = commRepo
         )
         activeViewModel = vm
         vm.loadAssignments()
@@ -92,7 +106,14 @@ class DeliveryNavigationActivity : ComponentActivity() {
                     onReportIncorrectEntrance = { desc ->
                         vm.reportIncorrectEntranceOffline(description = desc)
                     },
-                    onSyncOutboxNow = vm::syncOfflineOutboxNow
+                    onSyncOutboxNow = vm::syncOfflineOutboxNow,
+                    onOpenChat = vm::openDeliveryChat,
+                    onCloseChat = vm::closeDeliveryChat,
+                    onChatDraftChange = vm::updateChatDraft,
+                    onSendChatMessage = { vm.sendChatMessage() },
+                    onRequestMicVoice = vm::requestMicrophonePrivacyPrompt,
+                    onConfirmMicConsent = { recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                    onDismissMicConsent = vm::dismissMicPrivacyDisclosure
                 )
             }
         }

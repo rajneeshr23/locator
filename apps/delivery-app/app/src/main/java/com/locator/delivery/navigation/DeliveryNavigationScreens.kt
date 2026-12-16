@@ -65,7 +65,14 @@ fun DeliveryPartnerNavigationRoot(
     onOpenCachedPhoto: (String) -> Unit = {},
     onDismissCachedPhoto: () -> Unit = {},
     onReportIncorrectEntrance: (String) -> Unit = {},
-    onSyncOutboxNow: () -> Unit = {}
+    onSyncOutboxNow: () -> Unit = {},
+    onOpenChat: () -> Unit = {},
+    onCloseChat: () -> Unit = {},
+    onChatDraftChange: (String, String?) -> Unit = { _, _ -> },
+    onSendChatMessage: () -> Unit = {},
+    onRequestMicVoice: () -> Unit = {},
+    onConfirmMicConsent: () -> Unit = {},
+    onDismissMicConsent: () -> Unit = {}
 ) {
     Scaffold(
         topBar = {
@@ -77,6 +84,7 @@ fun DeliveryPartnerNavigationRoot(
                             DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT -> "Select Entrance & Handover"
                             DeliveryNavScreen.ROUTE_PREVIEW -> "Route Preview & Alternatives"
                             DeliveryNavScreen.ACTIVE_NAVIGATION -> "Turn-by-Turn Navigation"
+                            DeliveryNavScreen.DELIVERY_CHAT -> "Customer Chat & Templates"
                         }
                     )
                 },
@@ -156,7 +164,17 @@ fun DeliveryPartnerNavigationRoot(
                     onDismissCachedPhoto = onDismissCachedPhoto,
                     onReportIncorrectEntrance = onReportIncorrectEntrance,
                     onSyncOutboxNow = onSyncOutboxNow,
+                    onOpenChat = onOpenChat,
                     onExit = { onBackTo(DeliveryNavScreen.ROUTE_PREVIEW) }
+                )
+                DeliveryNavScreen.DELIVERY_CHAT -> DeliveryChatPanel(
+                    state = state,
+                    onBack = onCloseChat,
+                    onDraftChange = onChatDraftChange,
+                    onSend = onSendChatMessage,
+                    onRequestMicVoice = onRequestMicVoice,
+                    onConfirmMicConsent = onConfirmMicConsent,
+                    onDismissMicConsent = onDismissMicConsent
                 )
             }
         }
@@ -547,6 +565,7 @@ private fun ActiveNavigationScreen(
     onDismissCachedPhoto: () -> Unit,
     onReportIncorrectEntrance: (String) -> Unit,
     onSyncOutboxNow: () -> Unit,
+    onOpenChat: () -> Unit,
     onExit: () -> Unit
 ) {
     val route = state.activeRoute ?: return
@@ -731,12 +750,143 @@ private fun ActiveNavigationScreen(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onExit, modifier = Modifier.weight(1f)) { Text("Preview") }
+            OutlinedButton(onClick = onOpenChat, modifier = Modifier.weight(1f)) { Text("Chat") }
             Button(
                 onClick = onCompleteDelivery,
                 enabled = !state.deliveryCompleted,
-                modifier = Modifier.weight(2f)
+                modifier = Modifier.weight(1.5f)
             ) {
-                Text(if (state.deliveryCompleted) "Completed" else "Complete Delivery")
+                Text(if (state.deliveryCompleted) "Completed" else "Complete")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeliveryChatPanel(
+    state: DeliveryNavigationUiState,
+    onBack: () -> Unit,
+    onDraftChange: (String, String?) -> Unit,
+    onSend: () -> Unit,
+    onRequestMicVoice: () -> Unit,
+    onConfirmMicConsent: () -> Unit,
+    onDismissMicConsent: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("WebSocket: ${state.chatWsStatus.name}", fontWeight = FontWeight.SemiBold)
+            OutlinedButton(onClick = onBack) { Text("Back to Nav") }
+        }
+
+        state.chatVoiceFallbackMessage?.let { fallback ->
+            Surface(
+                color = Color(0xFFFEF3C7),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = fallback,
+                    color = Color(0xFF92400E),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
+        if (state.showMicPrivacyDisclosure) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEEF2FF)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Microphone Audio Privacy Notice", fontWeight = FontWeight.Bold)
+                    Text(
+                        "RECORD_AUDIO permission processes speech strictly in memory for translation. Raw audio files are never stored locally or on servers.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onConfirmMicConsent) { Text("Allow Microphone") }
+                        OutlinedButton(onClick = onDismissMicConsent) { Text("Use Text Instead") }
+                    }
+                }
+            }
+        }
+
+        if (state.chatTemplates.isNotEmpty()) {
+            Text("Quick Localized Templates", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.chatTemplates.take(3).forEach { tpl ->
+                    val display = tpl.renderedText ?: tpl.template
+                    FilterChip(
+                        selected = state.chatSelectedTemplateKey == tpl.key,
+                        onClick = { onDraftChange(display, tpl.key) },
+                        label = { Text(display) }
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(state.chatMessages, key = { it.id }) { msg ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (msg.senderRole == "DELIVERY_PARTNER") Color(0xFFDBEAFE) else Color(0xFFF8FAFC)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("${msg.senderRole} (${msg.sourceLanguage.uppercase()})", fontWeight = FontWeight.Bold)
+                            VerificationBadge(status = msg.deliveryStatus)
+                        }
+                        Text(msg.originalText)
+                        msg.translatedText?.let { translated ->
+                            Text(
+                                "Translated (${msg.targetLanguage?.uppercase().orEmpty()}): $translated",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF1E3A8A)
+                            )
+                        } ?: if (msg.translationStatus == "FALLBACK_ORIGINAL_ONLY") {
+                            Text(
+                                "Translation unavailable — original text shown",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF92400E)
+                            )
+                        } else {
+                            Unit
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = state.chatDraftText,
+                onValueChange = { onDraftChange(it, null) },
+                label = { Text("Message customer") },
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(onClick = onRequestMicVoice) { Text("Voice") }
+            Button(
+                onClick = onSend,
+                enabled = state.chatDraftText.isNotBlank() && state.chatConversation != null
+            ) {
+                Text("Send")
             }
         }
     }

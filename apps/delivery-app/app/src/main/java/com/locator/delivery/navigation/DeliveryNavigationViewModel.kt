@@ -2,6 +2,11 @@ package com.locator.delivery.navigation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.locator.delivery.communication.ChatMessageItem
+import com.locator.delivery.communication.CommunicationRepository
+import com.locator.delivery.communication.ConversationSummary
+import com.locator.delivery.communication.DeliveryTemplateOption
+import com.locator.delivery.communication.WebSocketConnectionStatus
 import com.locator.delivery.location.CoordinateSample
 import com.locator.delivery.location.DeliveryLocationCoordinator
 import com.locator.delivery.offline.CacheFreshnessStatus
@@ -24,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.io.Closeable
 
 data class DeliveryNavigationUiState(
     val currentScreen: DeliveryNavScreen = DeliveryNavScreen.ASSIGNMENTS,
@@ -55,7 +61,17 @@ data class DeliveryNavigationUiState(
     val openedPhoto: CachedPhotoContent? = null,
     val outboxItems: List<SyncOutboxEntity> = emptyList(),
     val conflictItems: List<SyncOutboxEntity> = emptyList(),
-    val lastFeedbackQueuedMessage: String? = null
+    val lastFeedbackQueuedMessage: String? = null,
+    val chatConversation: ConversationSummary? = null,
+    val chatMessages: List<ChatMessageItem> = emptyList(),
+    val chatTemplates: List<DeliveryTemplateOption> = emptyList(),
+    val chatWsStatus: WebSocketConnectionStatus = WebSocketConnectionStatus.DISCONNECTED,
+    val chatReturnScreen: DeliveryNavScreen = DeliveryNavScreen.ACTIVE_NAVIGATION,
+    val showMicPrivacyDisclosure: Boolean = false,
+    val recordAudioGranted: Boolean = false,
+    val chatDraftText: String = "",
+    val chatSelectedTemplateKey: String? = null,
+    val chatVoiceFallbackMessage: String? = null
 )
 
 class DeliveryNavigationViewModel(
@@ -67,8 +83,12 @@ class DeliveryNavigationViewModel(
     private val offlineMapManager: OfflineMapPackageManager? = null,
     private val connectivityObserver: ConnectivityObserver? = null,
     private val offlineSyncEngine: OfflineSyncEngine? = null,
-    private val clockMs: () -> Long = { System.currentTimeMillis() }
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val communicationRepository: CommunicationRepository? = null,
+    private val preferredPartnerLanguage: String = "hi"
 ) : ViewModel() {
+
+    private var chatWsConnection: Closeable? = null
 
     private val scope: CoroutineScope
         get() = customScope ?: viewModelScope
@@ -608,6 +628,222 @@ class DeliveryNavigationViewModel(
         }
     }
 
+    fun openDeliveryChat() {
+        val state = _uiState.value
+        val assignment = state.selectedAssignment ?: return
+        val commRepo = communicationRepository ?: return
+        val returnTo = if (state.currentScreen == DeliveryNavScreen.DELIVERY_CHAT) {
+            state.chatReturnScreen
+        } else {
+            state.currentScreen
+        }
+        _uiState.value = state.copy(
+            currentScreen = DeliveryNavScreen.DELIVERY_CHAT,
+            chatReturnScreen = returnTo,
+            isLoading = true,
+            errorMessage = null
+        )
+
+        scope.launch {
+            runCatching {
+                val conv = commRepo.getOrCreateConversation(
+                    deliveryId = assignment.id,
+                    customerId = assignment.customerId,
+                    deliveryPartnerId = assignment.deliveryPartnerId ?: assignment.customerId,
+                    customerLanguage = "en",
+                    partnerLanguage = preferredPartnerLanguage
+                )
+                val history = commRepo.listMessages(conv.id)
+                val entrance = state.entrances.firstOrNull { it.id == state.selectedEntranceId }
+                val templates = runCatching {
+                    commRepo.fetchTemplates(
+                        language = preferredPartnerLanguage,
+                        landmark = state.destinationDetail?.name,
+                        entranceName = entrance?.name,
+                        gateNumber = entrance?.name,
+                        flatNumber = state.destinationDetail?.flatNumber
+                    )
+                }.getOrDefault(emptyList())
+                Triple(conv, history, templates)
+            }.onSuccess { (conv, history, templates) ->
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    chatConversation = conv,
+                    chatMessages = history,
+                    chatTemplates = templates
+                )
+                connectChatSocket(conv.id, commRepo)
+                history.filter { it.senderRole == "CUSTOMER" && it.deliveryStatus != "READ" }
+                    .forEach { msg -> runCatching { commRepo.updateMessageStatus(msg.id, "READ") } }
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = err.message ?: "Unable to open delivery chat"
+                )
+            }
+        }
+    }
+
+    private fun connectChatSocket(conversationId: String, commRepo: CommunicationRepository) {
+        runCatching { chatWsConnection?.close() }
+        chatWsConnection = commRepo.connectWebSocket(
+            conversationId = conversationId,
+            onMessage = { incoming ->
+                val current = _uiState.value.chatMessages
+                val updated = if (current.any { it.id == incoming.id }) {
+                    current.map { if (it.id == incoming.id) incoming else it }
+                } else {
+                    current + incoming
+                }
+                _uiState.value = _uiState.value.copy(chatMessages = updated)
+                if (incoming.senderRole == "CUSTOMER" && incoming.deliveryStatus != "READ") {
+                    scope.launch { runCatching { commRepo.updateMessageStatus(incoming.id, "READ") } }
+                }
+            },
+            onStatus = { statusUpdate ->
+                _uiState.value = _uiState.value.copy(
+                    chatMessages = _uiState.value.chatMessages.map { msg ->
+                        if (msg.id == statusUpdate.messageId) {
+                            msg.copy(deliveryStatus = statusUpdate.deliveryStatus)
+                        } else {
+                            msg
+                        }
+                    }
+                )
+            },
+            onConnectionChange = { status ->
+                _uiState.value = _uiState.value.copy(chatWsStatus = status)
+            }
+        )
+    }
+
+    fun closeDeliveryChat() {
+        runCatching { chatWsConnection?.close() }
+        chatWsConnection = null
+        _uiState.value = _uiState.value.copy(
+            currentScreen = _uiState.value.chatReturnScreen,
+            chatWsStatus = WebSocketConnectionStatus.DISCONNECTED
+        )
+    }
+
+    fun updateChatDraft(text: String, templateKey: String? = null) {
+        _uiState.value = _uiState.value.copy(
+            chatDraftText = text,
+            chatSelectedTemplateKey = templateKey
+        )
+    }
+
+    fun sendChatMessage(overrideText: String? = null, overrideTemplateKey: String? = null) {
+        val state = _uiState.value
+        val conv = state.chatConversation ?: return
+        val commRepo = communicationRepository ?: return
+        val text = (overrideText ?: state.chatDraftText).trim()
+        if (text.isEmpty()) return
+
+        val entities = listOfNotNull(
+            state.destinationDetail?.name,
+            state.entrances.firstOrNull { it.id == state.selectedEntranceId }?.name,
+            state.destinationDetail?.flatNumber
+        ).filter { it.isNotBlank() }
+
+        scope.launch {
+            runCatching {
+                commRepo.sendMessage(
+                    conversationId = conv.id,
+                    originalText = text,
+                    sourceLanguage = conv.partnerLanguage,
+                    targetLanguage = conv.customerLanguage,
+                    preserveEntities = entities,
+                    templateKey = overrideTemplateKey ?: state.chatSelectedTemplateKey,
+                    clientMessageId = "partner-${clockMs()}-${text.hashCode()}"
+                )
+            }.onSuccess { sent ->
+                val current = _uiState.value.chatMessages
+                val merged = if (current.any { it.id == sent.id }) current else current + sent
+                _uiState.value = _uiState.value.copy(
+                    chatMessages = merged,
+                    chatDraftText = if (overrideText == null) "" else _uiState.value.chatDraftText,
+                    chatSelectedTemplateKey = if (overrideText == null) null else _uiState.value.chatSelectedTemplateKey,
+                    errorMessage = null
+                )
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = err.message ?: "Failed to send chat message"
+                )
+            }
+        }
+    }
+
+    fun requestMicrophonePrivacyPrompt() {
+        _uiState.value = _uiState.value.copy(
+            showMicPrivacyDisclosure = true,
+            chatVoiceFallbackMessage = null
+        )
+    }
+
+    fun dismissMicPrivacyDisclosure() {
+        _uiState.value = _uiState.value.copy(
+            showMicPrivacyDisclosure = false,
+            chatVoiceFallbackMessage = "Switched to text-only input."
+        )
+    }
+
+    fun onMicrophonePermissionResult(
+        granted: Boolean,
+        inMemoryAudioBytes: ByteArray? = null
+    ) {
+        if (!granted) {
+            _uiState.value = _uiState.value.copy(
+                showMicPrivacyDisclosure = false,
+                recordAudioGranted = false,
+                chatVoiceFallbackMessage = "RECORD_AUDIO permission declined. Switched to text-only fallback."
+            )
+            return
+        }
+
+        val state = _uiState.value
+        val conv = state.chatConversation
+        val commRepo = communicationRepository
+        _uiState.value = state.copy(
+            showMicPrivacyDisclosure = false,
+            recordAudioGranted = true,
+            chatVoiceFallbackMessage = null
+        )
+
+        if (commRepo == null || conv == null) {
+            _uiState.value = _uiState.value.copy(
+                chatVoiceFallbackMessage = "Chat session not connected; please type your message."
+            )
+            return
+        }
+
+        // Process short voice bytes strictly in-memory without writing local audio files
+        val buffer = inMemoryAudioBytes
+            ?: "MOCK_SPEECH:${conv.partnerLanguage}:I have arrived at ${state.entrances.firstOrNull { it.id == state.selectedEntranceId }?.name ?: "Gate 3"}".toByteArray()
+
+        scope.launch {
+            val result = commRepo.speechTranslateInMemory(
+                audioBytes = buffer,
+                targetLanguage = conv.customerLanguage,
+                sourceLanguage = conv.partnerLanguage,
+                preserveEntities = listOfNotNull(
+                    state.entrances.firstOrNull { it.id == state.selectedEntranceId }?.name
+                )
+            )
+            if (result.textFallbackRequired || result.originalText.isNullOrBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    chatVoiceFallbackMessage = result.fallbackReason
+                        ?: "Voice translation unavailable; please send text message."
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    chatDraftText = result.originalText,
+                    chatVoiceFallbackMessage = null
+                )
+            }
+        }
+    }
+
     fun navigateBackTo(screen: DeliveryNavScreen) {
         if (screen != DeliveryNavScreen.ACTIVE_NAVIGATION) {
             navigationEngine.stopNavigation()
@@ -622,6 +858,7 @@ class DeliveryNavigationViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        runCatching { chatWsConnection?.close() }
         navigationEngine.stopNavigation()
         locationCoordinator?.stopTracking()
     }

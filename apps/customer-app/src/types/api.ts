@@ -293,3 +293,83 @@ export interface SelectHandoverPointResponse {
   reason?: string | null;
   selectedAt: string;
 }
+
+export type MessageDeliveryStatus = 'SENT' | 'DELIVERED' | 'READ';
+
+export interface ConversationResponse {
+  id: string;
+  deliveryId: string;
+  customerId: string;
+  deliveryPartnerId: string;
+  customerLanguage: string;
+  partnerLanguage: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatMessageResponse {
+  id: string;
+  conversationId: string;
+  deliveryId: string;
+  senderId: string;
+  senderRole: string;
+  originalText: string;
+  sourceLanguage: string;
+  translatedText?: string | null;
+  targetLanguage?: string | null;
+  translationStatus: 'TRANSLATED' | 'SAME_LANGUAGE' | 'FALLBACK_ORIGINAL_ONLY' | string;
+  translationProvider?: string | null;
+  preservedEntities: string[];
+  templateKey?: string | null;
+  deliveryStatus: MessageDeliveryStatus;
+  deliveredAt?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface MessageStatusEvent {
+  messageId: string;
+  conversationId: string;
+  deliveryId: string;
+  deliveryStatus: MessageDeliveryStatus;
+  deliveredAt?: string | null;
+  readAt?: string | null;
+  updatedAt: string;
+}
+
+export interface DeliveryTemplateItem {
+  key: string;
+  category: string;
+  language: string;
+  template: string;
+  renderedText?: string | null;
+  placeholders: string[];
+  supportedLanguages: string[];
+}
+
+export interface TemplatesResponse {
+  language: string;
+  supportedLanguages: string[];
+  templates: DeliveryTemplateItem[];
+}
+
+export interface SpeechTranslateResponse {
+  originalText?: string | null;
+  translatedText?: string | null;
+  detectedSourceLanguage?: string | null;
+  targetLanguage: string;
+  provider: string;
+  preservedEntities: string[];
+  textFallbackRequired: boolean;
+  fallbackReason?: string | null;
+}
+
+export interface DeliverySummaryItem {
+  id: string;
+  destinationId: string;
+  customerId: string;
+  deliveryPartnerId: string;
+  status: string;
+  updatedAt: string;
+}

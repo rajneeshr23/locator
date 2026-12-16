@@ -12,7 +12,8 @@ enum class DeliveryNavScreen {
     ASSIGNMENTS,
     ENTRANCE_HANDOVER_SELECT,
     ROUTE_PREVIEW,
-    ACTIVE_NAVIGATION
+    ACTIVE_NAVIGATION,
+    DELIVERY_CHAT
 }
 
 data class DeliveryAssignment(

@@ -15,6 +15,7 @@ import { EntranceSelectionScreen } from '../features/destinations/EntranceSelect
 import { MapPinSelectionScreen } from '../features/destinations/MapPinSelectionScreen';
 import { HandoverPointSelectionScreen } from '../features/handover-points/HandoverPointSelectionScreen';
 import { PhotoUploadScreen } from '../features/photo-upload/PhotoUploadScreen';
+import { DeliveryChatScreen } from '../features/communication/DeliveryChatScreen';
 import { useAuthStore } from '../store/authStore';
 import { RootStackParamList } from './navigationTypes';
 
@@ -105,6 +106,11 @@ function RootNavigator() {
               name="DestinationSummary"
               component={DestinationSummaryScreen}
               options={{ title: 'Destination Summary' }}
+            />
+            <Stack.Screen
+              name="DeliveryChat"
+              component={DeliveryChatScreen}
+              options={{ title: 'Delivery Chat' }}
             />
           </>
         )}

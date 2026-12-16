@@ -82,6 +82,12 @@ export function CustomerHomeScreen({ navigation }: AppScreenProps<'CustomerHome'
           title="Add New Delivery Destination"
           onPress={handleAddDestination}
         />
+        <View style={{ height: spacing.xs }} />
+        <PrimaryButton
+          testID="btn-open-delivery-chat"
+          title="Delivery Chat & Quick Templates"
+          onPress={() => navigation.navigate('DeliveryChat')}
+        />
       </View>
 
       <Text style={styles.sectionTitle}>Saved Destinations</Text>

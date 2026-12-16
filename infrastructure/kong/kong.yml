@@ -214,3 +214,51 @@ services:
               claims_to_verify:
                 - exp
         # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: communication-service
+    url: http://host.docker.internal:8090
+    routes:
+      - name: communication-protected
+        strip_path: false
+        paths:
+          - /api/v1/communications
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN
+
+      - name: communication-ws
+        strip_path: false
+        paths:
+          - /ws/communications
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              uri_param_names:
+                - token
+                - jwt
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  - name: translation-ai-service
+    url: http://host.docker.internal:8091
+    routes:
+      - name: translation-protected
+        strip_path: false
+        paths:
+          - /api/v1/translations
+        # BEGIN LOCATOR_JWT_ROUTE_PLUGIN
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify:
+                - exp
+        # END LOCATOR_JWT_ROUTE_PLUGIN

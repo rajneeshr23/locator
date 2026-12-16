@@ -11,6 +11,16 @@ export type RootStackParamList = {
   HandoverPointSelection: undefined;
   PhotoUpload: undefined;
   DestinationSummary: undefined;
+  DeliveryChat:
+    | {
+        deliveryId?: string;
+        deliveryPartnerId?: string;
+        landmark?: string;
+        entranceName?: string;
+        gateNumber?: string;
+        flatNumber?: string;
+      }
+    | undefined;
 };
 
 export type AppScreenProps<T extends keyof RootStackParamList> = NativeStackScreenProps<

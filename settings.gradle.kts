@@ -25,5 +25,6 @@ include(":services:media-service")
 include(":services:location-service")
 include(":services:navigation-service")
 include(":services:handover-service")
+include(":services:communication-service")
 
 // Additional microservices and apps are registered incrementally as each phase is implemented.
