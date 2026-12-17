@@ -4,6 +4,9 @@ global:
   external_labels:
     platform: locator
 
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
 scrape_configs:
   - job_name: prometheus
     static_configs:

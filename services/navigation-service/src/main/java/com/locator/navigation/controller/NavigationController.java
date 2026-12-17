@@ -48,9 +48,10 @@ public class NavigationController {
     @Operation(summary = "Retrieve route metadata, geometry, and last-50m guidance")
     public RouteResponse getRoute(
             @AuthenticationPrincipal LocatorUserPrincipal principal,
-            @PathVariable UUID routeId
+            @PathVariable UUID routeId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String bearerToken
     ) {
-        return navigationService.getRouteById(principal, routeId);
+        return navigationService.getRouteById(principal, routeId, bearerToken);
     }
 
     @PostMapping("/routes/{routeId}/recalculate")
@@ -68,8 +69,9 @@ public class NavigationController {
     @Operation(summary = "Retrieve the currently active route for a delivery")
     public RouteResponse getActiveDeliveryRoute(
             @AuthenticationPrincipal LocatorUserPrincipal principal,
-            @PathVariable UUID deliveryId
+            @PathVariable UUID deliveryId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String bearerToken
     ) {
-        return navigationService.getActiveDeliveryRoute(principal, deliveryId);
+        return navigationService.getActiveDeliveryRoute(principal, deliveryId, bearerToken);
     }
 }

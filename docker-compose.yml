@@ -450,6 +450,9 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DELIVERY_SERVICE_BASE_URL: http://delivery-service:8083
+      LOCATION_ENFORCE_CUSTOMER_OWNERSHIP: "true"
+      LOCATION_RETENTION_DAYS: ${LOCATION_RETENTION_DAYS:-30}
       JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
       JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
       JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
@@ -486,6 +489,8 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       DESTINATION_SERVICE_BASE_URL: http://destination-service:8082
+      DELIVERY_SERVICE_BASE_URL: http://delivery-service:8083
+      NAVIGATION_ENFORCE_CUSTOMER_OWNERSHIP: "true"
       GEOSPATIAL_SERVICE_BASE_URL: http://geospatial-service:8084
       GEOSPATIAL_GRPC_TARGET: geospatial-service:9084
       NAVIGATION_PROVIDER: ${NAVIGATION_PROVIDER:-mock}
@@ -667,6 +672,7 @@ services:
       - "--storage.tsdb.path=/prometheus"
     volumes:
       - ./infrastructure/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
       - locator_prometheus_data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"

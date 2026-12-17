@@ -1,0 +1,56 @@
+groups:
+  - name: locator-platform-alerts
+    rules:
+      - alert: LocatorServiceDown
+        expr: up{job=~"locator-java-services|locator-python-ai-services"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Locator service instance down ({{ $labels.instance }})"
+          description: "Target {{ $labels.instance }} in job {{ $labels.job }} has failed Prometheus scrapes for > 1m."
+
+      - alert: LocatorHighHttp5xxRate
+        expr: |
+          (
+            sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            /
+            clamp_min(sum by (application) (rate(http_server_requests_seconds_count[5m])), 0.01)
+          ) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx error rate on {{ $labels.application }}"
+          description: "Service {{ $labels.application }} exceeded 5% 5xx error rate over 5 minutes."
+
+      - alert: LocatorElevatedP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, application) (rate(http_server_requests_seconds_bucket[5m]))
+          ) > 1.0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated p95 API latency on {{ $labels.application }}"
+          description: "Service {{ $labels.application }} p95 latency exceeded 1.0s over 5 minutes."
+
+      - alert: LocatorKafkaProducerErrors
+        expr: sum by (application) (rate(kafka_producer_record_error_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka publish failures on {{ $labels.application }}"
+          description: "Transactional Outbox / Kafka producer reported non-zero errors over the last 2 minutes."
+
+      - alert: LocatorOutboxBacklogStalled
+        expr: sum by (application) (hikaricp_connections_pending) > 5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database connection contention / potential outbox stall on {{ $labels.application }}"
+          description: "Pending HikariCP connections > 5 for 3 minutes may stall outbox relay processing."

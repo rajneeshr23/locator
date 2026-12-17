@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.locator.common.error.LocatorException;
 import com.locator.common.security.LocatorUserPrincipal;
 import com.locator.navigation.cache.RedisRouteCache;
+import com.locator.navigation.clients.DeliveryOwnershipClient;
 import com.locator.navigation.clients.DestinationLookupClient;
 import com.locator.navigation.clients.GeospatialLookupClient;
 import com.locator.navigation.domain.entity.NavigationRouteEntity;
@@ -22,6 +23,7 @@ import com.locator.navigation.messaging.OutboxWriter;
 import com.locator.navigation.provider.NavigationProvider;
 import com.locator.navigation.provider.NavigationProviderRegistry;
 import com.locator.navigation.repository.NavigationRouteRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,7 @@ public class NavigationService {
     private final NavigationProviderRegistry providerRegistry;
     private final DestinationLookupClient destinationLookupClient;
     private final GeospatialLookupClient geospatialLookupClient;
+    private final DeliveryOwnershipClient deliveryOwnershipClient;
     private final NavigationRouteRepository routeRepository;
     private final RedisRouteCache routeCache;
     private final OutboxWriter outboxWriter;
@@ -59,9 +62,33 @@ public class NavigationService {
             OutboxWriter outboxWriter,
             ObjectMapper objectMapper
     ) {
+        this(
+                providerRegistry,
+                destinationLookupClient,
+                geospatialLookupClient,
+                null,
+                routeRepository,
+                routeCache,
+                outboxWriter,
+                objectMapper
+        );
+    }
+
+    @Autowired
+    public NavigationService(
+            NavigationProviderRegistry providerRegistry,
+            DestinationLookupClient destinationLookupClient,
+            GeospatialLookupClient geospatialLookupClient,
+            DeliveryOwnershipClient deliveryOwnershipClient,
+            NavigationRouteRepository routeRepository,
+            RedisRouteCache routeCache,
+            OutboxWriter outboxWriter,
+            ObjectMapper objectMapper
+    ) {
         this.providerRegistry = providerRegistry;
         this.destinationLookupClient = destinationLookupClient;
         this.geospatialLookupClient = geospatialLookupClient;
+        this.deliveryOwnershipClient = deliveryOwnershipClient;
         this.routeRepository = routeRepository;
         this.routeCache = routeCache;
         this.outboxWriter = outboxWriter;
@@ -110,39 +137,52 @@ public class NavigationService {
 
     @Transactional(readOnly = true)
     public RouteResponse getRouteById(UUID routeId) {
-        return getRouteById(null, routeId);
+        return getRouteById(null, routeId, null);
     }
 
     @Transactional(readOnly = true)
     public RouteResponse getRouteById(LocatorUserPrincipal principal, UUID routeId) {
+        return getRouteById(principal, routeId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public RouteResponse getRouteById(LocatorUserPrincipal principal, UUID routeId, String bearerToken) {
         if (principal != null && !principal.isAdmin() && !principal.isCustomer()) {
             NavigationRouteEntity entity = routeRepository.findById(routeId)
                     .orElseThrow(() -> LocatorException.notFound("NAVIGATION_ROUTE_NOT_FOUND", "Route not found: " + routeId));
             ensureCanAccessRoute(principal, entity.getPartnerId());
             return toResponse(entity);
         }
-        return routeCache.getRoute(routeId)
+        RouteResponse response = routeCache.getRoute(routeId)
                 .orElseGet(() -> routeRepository.findById(routeId)
                         .map(this::toResponse)
                         .orElseThrow(() -> LocatorException.notFound(
                                 "NAVIGATION_ROUTE_NOT_FOUND",
                                 "Route not found: " + routeId
                         )));
+        verifyCustomerDeliveryOwnershipIfConfigured(principal, response.deliveryId(), bearerToken);
+        return response;
     }
 
     @Transactional(readOnly = true)
     public RouteResponse getActiveDeliveryRoute(UUID deliveryId) {
-        return getActiveDeliveryRoute(null, deliveryId);
+        return getActiveDeliveryRoute(null, deliveryId, null);
     }
 
     @Transactional(readOnly = true)
     public RouteResponse getActiveDeliveryRoute(LocatorUserPrincipal principal, UUID deliveryId) {
+        return getActiveDeliveryRoute(principal, deliveryId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public RouteResponse getActiveDeliveryRoute(LocatorUserPrincipal principal, UUID deliveryId, String bearerToken) {
         if (principal != null && !principal.isAdmin() && !principal.isCustomer()) {
             NavigationRouteEntity entity = routeRepository.findTopByDeliveryIdAndActiveTrueOrderByCreatedAtDesc(deliveryId)
                     .orElseThrow(() -> LocatorException.notFound("NAVIGATION_ACTIVE_ROUTE_NOT_FOUND", "No active route found for delivery: " + deliveryId));
             ensureCanAccessRoute(principal, entity.getPartnerId());
             return toResponse(entity);
         }
+        verifyCustomerDeliveryOwnershipIfConfigured(principal, deliveryId, bearerToken);
         return routeCache.getActiveDeliveryRoute(deliveryId)
                 .orElseGet(() -> routeRepository.findTopByDeliveryIdAndActiveTrueOrderByCreatedAtDesc(deliveryId)
                         .map(this::toResponse)
@@ -150,6 +190,16 @@ public class NavigationService {
                                 "NAVIGATION_ACTIVE_ROUTE_NOT_FOUND",
                                 "No active route found for delivery: " + deliveryId
                         )));
+    }
+
+    private void verifyCustomerDeliveryOwnershipIfConfigured(
+            LocatorUserPrincipal principal,
+            UUID deliveryId,
+            String bearerToken
+    ) {
+        if (deliveryOwnershipClient != null && principal != null && principal.isCustomer() && !principal.isAdmin()) {
+            deliveryOwnershipClient.assertCustomerOwnsDelivery(deliveryId, principal.userId(), bearerToken);
+        }
     }
 
     @Transactional

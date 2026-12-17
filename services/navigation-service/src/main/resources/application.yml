@@ -79,6 +79,8 @@ locator:
     redis-ttl-seconds: 300
     request-timeout-ms: 5000
     destination-service-url: ${DESTINATION_SERVICE_BASE_URL:http://localhost:8082}
+    delivery-service-url: ${DELIVERY_SERVICE_BASE_URL:}
+    enforce-customer-delivery-ownership: ${NAVIGATION_ENFORCE_CUSTOMER_OWNERSHIP:false}
     geospatial-service-url: ${GEOSPATIAL_SERVICE_BASE_URL:http://localhost:8084}
     geospatial-grpc-enabled: ${NAVIGATION_GEOSPATIAL_GRPC_ENABLED:false}
     geospatial-grpc-target: ${GEOSPATIAL_GRPC_TARGET:localhost:9084}

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.locator.common.error.LocatorException;
 import com.locator.common.security.LocatorUserPrincipal;
 import com.locator.navigation.cache.RedisRouteCache;
+import com.locator.navigation.clients.DeliveryOwnershipClient;
 import com.locator.navigation.clients.DestinationLookupClient;
 import com.locator.navigation.clients.GeospatialLookupClient;
 import com.locator.navigation.config.NavigationProperties;
@@ -292,6 +293,61 @@ class NavigationServiceAndProviderUnitTest {
         assertThat(response.destination().latitude()).isEqualTo(12.9724);
         assertThat(response.destination().longitude()).isEqualTo(77.6426);
         assertThat(response.lastFiftyMetersGuidance().entranceName()).isEqualTo("East Delivery Gate 2");
+    }
+
+    @Test
+    void customerDeliveryOwnershipAllowsOwnerAndBlocksOtherCustomerOnActiveRoute() {
+        UUID deliveryId = UUID.randomUUID();
+        UUID ownerCustomerId = UUID.randomUUID();
+        UUID otherCustomerId = UUID.randomUUID();
+        UUID partnerId = UUID.randomUUID();
+
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        DeliveryOwnershipClient ownershipClient = new DeliveryOwnershipClient(
+                builder.build(),
+                "http://delivery-service:8083",
+                true
+        );
+
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        NavigationProperties props = new NavigationProperties("mock", "", "https://api.mapbox.com/directions/v5", 300, 3000, "", "", false, "");
+        NavigationProviderRegistry registry = new NavigationProviderRegistry(List.of(new MockNavigationProvider()), props);
+        NavigationService securedService = new NavigationService(
+                registry, destinationLookupClient, geospatialLookupClient, ownershipClient,
+                routeRepository, routeCache, new OutboxWriter(outboxEventRepository, mapper), mapper
+        );
+
+        NavigationRouteEntity route = new NavigationRouteEntity(
+                UUID.randomUUID(), deliveryId, partnerId, UUID.randomUUID(), null, null,
+                "mock", TravelProfile.TWO_WHEELER, 12.9700, 77.5900, 12.9720, 77.5940,
+                400.0, 45L, "_p~iF~ps|U", "[]", "[]", "[]", null, null, null
+        );
+        when(routeCache.getActiveDeliveryRoute(deliveryId)).thenReturn(Optional.empty());
+        when(routeRepository.findTopByDeliveryIdAndActiveTrueOrderByCreatedAtDesc(deliveryId)).thenReturn(Optional.of(route));
+
+        String deliveryJson = "{\"id\":\"" + deliveryId + "\",\"customerId\":\"" + ownerCustomerId
+                + "\",\"deliveryPartnerId\":\"" + partnerId + "\"}";
+
+        server.expect(method(HttpMethod.GET)).andRespond(withSuccess(deliveryJson, MediaType.APPLICATION_JSON));
+        RouteResponse owned = securedService.getActiveDeliveryRoute(
+                new LocatorUserPrincipal(ownerCustomerId, "owner@locator.dev", "CUSTOMER"),
+                deliveryId,
+                "Bearer cust-token"
+        );
+        assertThat(owned.deliveryId()).isEqualTo(deliveryId);
+        server.verify();
+
+        server.reset();
+        server.expect(method(HttpMethod.GET)).andRespond(withSuccess(deliveryJson, MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> securedService.getActiveDeliveryRoute(
+                new LocatorUserPrincipal(otherCustomerId, "other@locator.dev", "CUSTOMER"),
+                deliveryId,
+                "Bearer other-token"
+        ))
+                .isInstanceOf(LocatorException.class)
+                .hasMessageContaining("not permitted");
+        server.verify();
     }
 
     private NavigationService buildService(NavigationProperties props) {

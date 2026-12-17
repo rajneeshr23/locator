@@ -3,6 +3,7 @@ package com.locator.location.service;
 import com.locator.common.error.LocatorException;
 import com.locator.common.security.LocatorUserPrincipal;
 import com.locator.location.cache.RedisLocationStore;
+import com.locator.location.clients.DeliveryOwnershipClient;
 import com.locator.location.clients.GeospatialCorridorClient;
 import com.locator.location.config.LocationProperties;
 import com.locator.location.domain.entity.LocationSampleEntity;
@@ -17,6 +18,7 @@ import com.locator.location.estimation.LocationEstimationPipeline;
 import com.locator.location.estimation.PartnerLocationState;
 import com.locator.location.messaging.OutboxWriter;
 import com.locator.location.repository.LocationSampleRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,7 @@ public class LocationService {
     private final RedisLocationStore redisLocationStore;
     private final LocationSampleRepository locationSampleRepository;
     private final GeospatialCorridorClient geospatialCorridorClient;
+    private final DeliveryOwnershipClient deliveryOwnershipClient;
     private final OutboxWriter outboxWriter;
     private final LocationProperties properties;
 
@@ -49,10 +52,32 @@ public class LocationService {
             OutboxWriter outboxWriter,
             LocationProperties properties
     ) {
+        this(
+                estimationPipeline,
+                redisLocationStore,
+                locationSampleRepository,
+                geospatialCorridorClient,
+                null,
+                outboxWriter,
+                properties
+        );
+    }
+
+    @Autowired
+    public LocationService(
+            LocationEstimationPipeline estimationPipeline,
+            RedisLocationStore redisLocationStore,
+            LocationSampleRepository locationSampleRepository,
+            GeospatialCorridorClient geospatialCorridorClient,
+            DeliveryOwnershipClient deliveryOwnershipClient,
+            OutboxWriter outboxWriter,
+            LocationProperties properties
+    ) {
         this.estimationPipeline = estimationPipeline;
         this.redisLocationStore = redisLocationStore;
         this.locationSampleRepository = locationSampleRepository;
         this.geospatialCorridorClient = geospatialCorridorClient;
+        this.deliveryOwnershipClient = deliveryOwnershipClient;
         this.outboxWriter = outboxWriter;
         this.properties = properties;
     }
@@ -156,6 +181,16 @@ public class LocationService {
 
     @Transactional(readOnly = true)
     public LocationEstimateResponse getLiveDeliveryLocation(LocatorUserPrincipal principal, UUID deliveryId) {
+        return getLiveDeliveryLocation(principal, deliveryId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public LocationEstimateResponse getLiveDeliveryLocation(
+            LocatorUserPrincipal principal,
+            UUID deliveryId,
+            String bearerToken
+    ) {
+        verifyCustomerDeliveryOwnershipIfConfigured(principal, deliveryId, bearerToken);
         LocationEstimateResponse estimate = redisLocationStore.getDeliveryLive(deliveryId)
                 .map(state -> toResponse(state, false))
                 .orElseGet(() -> locationSampleRepository.findTop50ByDeliveryIdOrderByRecordedAtDesc(deliveryId)
@@ -172,6 +207,16 @@ public class LocationService {
 
     @Transactional(readOnly = true)
     public List<LocationEstimateResponse> getSampledHistory(LocatorUserPrincipal principal, UUID deliveryId) {
+        return getSampledHistory(principal, deliveryId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LocationEstimateResponse> getSampledHistory(
+            LocatorUserPrincipal principal,
+            UUID deliveryId,
+            String bearerToken
+    ) {
+        verifyCustomerDeliveryOwnershipIfConfigured(principal, deliveryId, bearerToken);
         List<LocationEstimateResponse> history = locationSampleRepository.findTop50ByDeliveryIdOrderByRecordedAtDesc(deliveryId)
                 .stream()
                 .map(this::entityToResponse)
@@ -180,6 +225,16 @@ public class LocationService {
             ensureCanReadDeliveryLocation(principal, history.get(0).deliveryPartnerId());
         }
         return history;
+    }
+
+    private void verifyCustomerDeliveryOwnershipIfConfigured(
+            LocatorUserPrincipal principal,
+            UUID deliveryId,
+            String bearerToken
+    ) {
+        if (deliveryOwnershipClient != null && principal != null && principal.isCustomer() && !principal.isAdmin()) {
+            deliveryOwnershipClient.assertCustomerOwnsDelivery(deliveryId, principal.userId(), bearerToken);
+        }
     }
 
     private static void ensureCanReadDeliveryLocation(LocatorUserPrincipal principal, UUID deliveryPartnerId) {

@@ -7,4 +7,5 @@ resources:
   - namespace.yaml
   - configmap.yaml
   - services.yaml
+  - networkpolicy.yaml
   - ingress.yaml

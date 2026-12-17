@@ -85,6 +85,8 @@ locator:
     dead-reckoning-decay-rate: 0.045
     history-sample-min-interval-seconds: 15
     history-sample-min-distance-meters: 25.0
+    delivery-service-url: ${DELIVERY_SERVICE_BASE_URL:}
+    enforce-customer-delivery-ownership: ${LOCATION_ENFORCE_CUSTOMER_OWNERSHIP:false}
   geospatial:
     grpc-enabled: ${LOCATION_GEOSPATIAL_GRPC_ENABLED:false}
     grpc-target: ${GEOSPATIAL_GRPC_TARGET:localhost:9084}
@@ -96,3 +98,11 @@ locator:
   kafka:
     topics:
       partner-location-updated: locator.location.partner-updated.v1
+
+location:
+  retention:
+    enabled: ${LOCATION_RETENTION_ENABLED:true}
+    days: ${LOCATION_RETENTION_DAYS:30}
+    batch-size: ${LOCATION_RETENTION_BATCH_SIZE:500}
+    max-batches-per-run: ${LOCATION_RETENTION_MAX_BATCHES:20}
+    interval-ms: ${LOCATION_RETENTION_INTERVAL_MS:3600000}

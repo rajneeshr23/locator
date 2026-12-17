@@ -2,8 +2,12 @@ package com.locator.location;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.locator.location.domain.entity.LocationSampleEntity;
+import com.locator.location.domain.model.EstimationMode;
+import com.locator.location.domain.model.LocationSource;
 import com.locator.location.repository.LocationSampleRepository;
 import com.locator.location.repository.OutboxEventRepository;
+import com.locator.location.service.LocationSampleRetentionService;
 import io.jsonwebtoken.Jwts;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -89,6 +93,9 @@ class LocationServiceIntegrationTest {
     @Autowired
     private OutboxEventRepository outboxEventRepository;
 
+    @Autowired
+    private LocationSampleRetentionService retentionService;
+
     @BeforeEach
     void cleanDb() {
         outboxEventRepository.deleteAll();
@@ -172,6 +179,38 @@ class LocationServiceIntegrationTest {
         assertThat(event.get("eventVersion").asInt()).isEqualTo(1);
         assertThat(event.get("payload").get("deliveryId").asText()).isEqualTo(deliveryId.toString());
         assertThat(event.get("payload").get("deliveryPartnerId").asText()).isEqualTo(partnerId.toString());
+
+        // Customer role cannot submit partner location updates (403)
+        String customerToken = mintToken(UUID.randomUUID(), "cust@locator.test", "CUSTOMER");
+        mockMvc.perform(post("/api/v1/locations/updates")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batchBody))
+                .andExpect(status().isForbidden());
+
+        // Retention purge deletes samples > 30 days old while preserving recent samples
+        UUID expiredSampleId = UUID.randomUUID();
+        locationSampleRepository.save(new LocationSampleEntity(
+                expiredSampleId,
+                deliveryId,
+                partnerId,
+                12.9710,
+                77.5940,
+                12.9710,
+                77.5940,
+                10.0,
+                2.0,
+                45.0,
+                0.9,
+                LocationSource.FUSED,
+                EstimationMode.GPS_FILTERED,
+                Instant.now().minus(Duration.ofDays(35))
+        ));
+        assertThat(locationSampleRepository.findById(expiredSampleId)).isPresent();
+        int purged = retentionService.purgeExpiredSamplesNow();
+        assertThat(purged).isEqualTo(1);
+        assertThat(locationSampleRepository.findById(expiredSampleId)).isEmpty();
+        assertThat(locationSampleRepository.findTop50ByDeliveryIdOrderByRecordedAtDesc(deliveryId)).hasSize(1);
     }
 
     private JsonNode pollKafkaEvent(String topic, String expectedDeliveryId) throws Exception {

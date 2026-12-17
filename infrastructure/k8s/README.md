@@ -7,6 +7,7 @@ Production-style Kubernetes manifests for all 12 Locator microservices, `admin-d
 - `configmap.yaml`: Non-sensitive service endpoints, database names, provider flags, and feature settings.
 - `secret.template.yaml`: Template for `locator-secrets` (RSA keys, DB passwords, Redis/MinIO credentials, external AI/Mapbox keys). **Do not commit real secrets.**
 - `services.yaml`: Deployments and ClusterIP Services with non-root `securityContext`, resource requests/limits, `readinessProbe`, and `livenessProbe` for all 12 microservices, `admin-dashboard`, and `kong-gateway`.
+- `networkpolicy.yaml`: Restricts `/actuator/prometheus` and `/metrics` scrapes to monitoring Prometheus pods alongside Kong/Ingress and internal peer traffic.
 - `ingress.yaml`: HTTP & WebSocket ingress routing `/api/v1` and `/ws/communications` via Kong and `/` to `admin-dashboard`.
 
 ## Backing Stateful Dependencies (Production Guidance)
