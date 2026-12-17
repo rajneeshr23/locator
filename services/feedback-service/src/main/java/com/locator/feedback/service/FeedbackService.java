@@ -191,11 +191,17 @@ public class FeedbackService {
 
     @Transactional(readOnly = true)
     public LocationFeedbackSummaryResponse getLocationSummary(UUID targetId) {
+        return getLocationSummary(targetId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public LocationFeedbackSummaryResponse getLocationSummary(UUID targetId, LocatorUserPrincipal principal) {
         LocationReviewEligibilityEntity eligibility = eligibilityRepository.findById(targetId)
                 .orElseThrow(() -> LocatorException.notFound(
                         "LOCATION_FEEDBACK_NOT_FOUND",
                         "No feedback recorded for target " + targetId));
         List<FeedbackReportEntity> reports = reportRepository.findByTargetIdOrderByCreatedAtDesc(targetId);
+        boolean includeReporterId = principal != null && principal.isAdmin();
         return new LocationFeedbackSummaryResponse(
                 eligibility.getTargetId(),
                 eligibility.getTargetEntityType(),
@@ -205,7 +211,10 @@ public class FeedbackService {
                 eligibility.getWindowStartAt(),
                 eligibility.getLastReportedAt(),
                 eligibility.getFlaggedAt(),
-                reports.stream().map(r -> toReportResponse(r, eligibility)).toList()
+                reports.stream()
+                        .map(r -> toReportResponse(r, eligibility))
+                        .map(resp -> includeReporterId ? resp : redactReporter(resp))
+                        .toList()
         );
     }
 
@@ -605,6 +614,18 @@ public class FeedbackService {
                 eligibility == null ? 1 : eligibility.getDistinctReporterCount(),
                 r.getCreatedAt(),
                 r.getUpdatedAt()
+        );
+    }
+
+    private static FeedbackReportResponse redactReporter(FeedbackReportResponse resp) {
+        return new FeedbackReportResponse(
+                resp.id(), null, resp.reporterRole(), resp.targetId(), resp.targetEntityType(),
+                resp.deliveryId(), resp.destinationId(), resp.buildingId(), resp.entranceId(),
+                resp.handoverPointId(), resp.reportCategory(), resp.description(),
+                resp.reviewStatus(), resp.reviewReason(), resp.reviewedBy(), resp.reviewedAt(),
+                resp.correctionProposal(), resp.proposalApplied(), resp.geospatialSyncStatus(),
+                resp.targetEligibilityStatus(), resp.corroboratingReporterCount(),
+                resp.createdAt(), resp.updatedAt()
         );
     }
 

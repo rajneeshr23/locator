@@ -2,9 +2,15 @@ from contextlib import asynccontextmanager
 import logging
 import sys
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 
-from locator_common import CorrelationIdMiddleware, register_exception_handlers
+from locator_common import (
+    CorrelationIdMiddleware,
+    MetricsRegistry,
+    PrometheusMetricsMiddleware,
+    build_metrics_router,
+    register_exception_handlers,
+)
 from vision_ai.api.routes import router as vision_router
 from vision_ai.clients.media_grpc_client import MediaQueryClient
 from vision_ai.config import VisionSettings, get_settings
@@ -100,9 +106,12 @@ def create_app(
     app.state.repository = resolved_repository
     app.state.pipeline = pipeline
 
+    metrics_registry = MetricsRegistry(resolved_settings.service_name)
+    app.add_middleware(PrometheusMetricsMiddleware, registry=metrics_registry)
     app.add_middleware(CorrelationIdMiddleware)
     register_exception_handlers(app)
     app.include_router(vision_router)
+    app.include_router(build_metrics_router(metrics_registry))
 
     @app.get("/health", tags=["Operations"])
     async def health(request: Request) -> dict:
@@ -113,6 +122,17 @@ def create_app(
             "provider": resolved_provider.provider_name,
             "database": "UP" if db_ok else "DOWN",
         }
+
+    @app.get("/health/live", tags=["Operations"])
+    async def liveness() -> dict[str, str]:
+        return {"status": "UP"}
+
+    @app.get("/health/ready", tags=["Operations"])
+    async def readiness(request: Request) -> dict[str, str]:
+        db_ok = await request.app.state.repository.health_check()
+        if not db_ok:
+            raise HTTPException(status_code=503, detail="Database readiness check failed")
+        return {"status": "UP"}
 
     return app
 

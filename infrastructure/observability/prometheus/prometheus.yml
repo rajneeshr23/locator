@@ -1,0 +1,44 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    platform: locator
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: locator-java-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - identity-service:8081
+          - destination-service:8082
+          - delivery-service:8083
+          - geospatial-service:8084
+          - media-service:8085
+          - location-service:8087
+          - navigation-service:8088
+          - handover-service:8089
+          - communication-service:8090
+          - feedback-service:8092
+          - host.docker.internal:8081
+          - host.docker.internal:8082
+          - host.docker.internal:8083
+          - host.docker.internal:8084
+          - host.docker.internal:8085
+          - host.docker.internal:8087
+          - host.docker.internal:8088
+          - host.docker.internal:8089
+          - host.docker.internal:8090
+          - host.docker.internal:8092
+
+  - job_name: locator-python-ai-services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - vision-ai-service:8086
+          - translation-ai-service:8091
+          - host.docker.internal:8086
+          - host.docker.internal:8091

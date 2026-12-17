@@ -36,21 +36,23 @@ public class HandoverController {
     @PostMapping("/recommendations")
     @Operation(summary = "Compute ranked handover point recommendations with score breakdowns and explanations")
     public HandoverRecommendationResponse recommend(
+            @AuthenticationPrincipal LocatorUserPrincipal principal,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String bearerToken,
             @Valid @RequestBody HandoverRecommendationRequest request
     ) {
-        return recommendationService.recommend(request, bearerToken);
+        return recommendationService.recommend(principal, request, bearerToken);
     }
 
     @GetMapping("/recommendations/{deliveryId}")
     @Operation(summary = "Retrieve or compute ranked handover point recommendations for an active delivery")
     public HandoverRecommendationResponse getByDelivery(
+            @AuthenticationPrincipal LocatorUserPrincipal principal,
             @PathVariable UUID deliveryId,
             @RequestParam(required = false) Double riderLatitude,
             @RequestParam(required = false) Double riderLongitude,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String bearerToken
     ) {
-        return recommendationService.getRecommendationsForDelivery(deliveryId, riderLatitude, riderLongitude, bearerToken);
+        return recommendationService.getRecommendationsForDelivery(principal, deliveryId, riderLatitude, riderLongitude, bearerToken);
     }
 
     @PostMapping("/select")

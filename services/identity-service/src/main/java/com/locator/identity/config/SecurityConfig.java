@@ -41,6 +41,7 @@ public class SecurityConfig {
                                 "/.well-known/jwks.json",
                                 "/actuator/health",
                                 "/actuator/health/**",
+                                "/actuator/prometheus",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html").permitAll()

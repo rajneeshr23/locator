@@ -110,6 +110,17 @@ public class NavigationService {
 
     @Transactional(readOnly = true)
     public RouteResponse getRouteById(UUID routeId) {
+        return getRouteById(null, routeId);
+    }
+
+    @Transactional(readOnly = true)
+    public RouteResponse getRouteById(LocatorUserPrincipal principal, UUID routeId) {
+        if (principal != null && !principal.isAdmin() && !principal.isCustomer()) {
+            NavigationRouteEntity entity = routeRepository.findById(routeId)
+                    .orElseThrow(() -> LocatorException.notFound("NAVIGATION_ROUTE_NOT_FOUND", "Route not found: " + routeId));
+            ensureCanAccessRoute(principal, entity.getPartnerId());
+            return toResponse(entity);
+        }
         return routeCache.getRoute(routeId)
                 .orElseGet(() -> routeRepository.findById(routeId)
                         .map(this::toResponse)
@@ -121,6 +132,17 @@ public class NavigationService {
 
     @Transactional(readOnly = true)
     public RouteResponse getActiveDeliveryRoute(UUID deliveryId) {
+        return getActiveDeliveryRoute(null, deliveryId);
+    }
+
+    @Transactional(readOnly = true)
+    public RouteResponse getActiveDeliveryRoute(LocatorUserPrincipal principal, UUID deliveryId) {
+        if (principal != null && !principal.isAdmin() && !principal.isCustomer()) {
+            NavigationRouteEntity entity = routeRepository.findTopByDeliveryIdAndActiveTrueOrderByCreatedAtDesc(deliveryId)
+                    .orElseThrow(() -> LocatorException.notFound("NAVIGATION_ACTIVE_ROUTE_NOT_FOUND", "No active route found for delivery: " + deliveryId));
+            ensureCanAccessRoute(principal, entity.getPartnerId());
+            return toResponse(entity);
+        }
         return routeCache.getActiveDeliveryRoute(deliveryId)
                 .orElseGet(() -> routeRepository.findTopByDeliveryIdAndActiveTrueOrderByCreatedAtDesc(deliveryId)
                         .map(this::toResponse)
@@ -143,6 +165,7 @@ public class NavigationService {
                         "NAVIGATION_ROUTE_NOT_FOUND",
                         "Route not found: " + routeId
                 ));
+        ensureCanAccessRoute(principal, previous.getPartnerId());
 
         UUID targetEntranceId = request.targetEntranceId() != null
                 ? request.targetEntranceId()
@@ -352,6 +375,15 @@ public class NavigationService {
                 accessPaths != null ? accessPaths : List.of(),
                 dest != null ? dest.landmarkNotes() : null
         );
+    }
+
+    private static void ensureCanAccessRoute(LocatorUserPrincipal principal, UUID routePartnerId) {
+        if (principal == null || principal.isAdmin() || principal.isCustomer()) {
+            return;
+        }
+        if (routePartnerId != null && !routePartnerId.equals(principal.userId())) {
+            throw LocatorException.forbidden("NAVIGATION_FORBIDDEN", "Cannot access or modify another delivery partner's route");
+        }
     }
 
     private void validateCoordinate(String fieldName, CoordinateDto coord) {

@@ -9,7 +9,10 @@ from locator_common import (
     CorrelationIdMiddleware,
     EventEnvelope,
     LocatorError,
+    MetricsRegistry,
     PageResponse,
+    PrometheusMetricsMiddleware,
+    build_metrics_router,
     get_correlation_id,
     register_exception_handlers,
     set_correlation_id,
@@ -18,8 +21,11 @@ from locator_common import (
 
 def _create_test_app() -> FastAPI:
     app = FastAPI()
+    metrics = MetricsRegistry("common-python-test")
+    app.add_middleware(PrometheusMetricsMiddleware, registry=metrics)
     app.add_middleware(CorrelationIdMiddleware)
     register_exception_handlers(app)
+    app.include_router(build_metrics_router(metrics))
 
     class SampleBody(BaseModel):
         name: str
@@ -96,3 +102,12 @@ def test_event_envelope_and_page_response() -> None:
     assert page.pagination.totalPages == 3
     assert page.pagination.hasNext is True
     assert page.pagination.hasPrevious is False
+
+
+def test_prometheus_metrics_endpoint_records_requests() -> None:
+    client = TestClient(_create_test_app())
+    assert client.get("/ping").status_code == 200
+    metrics_resp = client.get("/metrics")
+    assert metrics_resp.status_code == 200
+    assert "http_server_requests_total" in metrics_resp.text
+    assert 'application="common-python-test"' in metrics_resp.text

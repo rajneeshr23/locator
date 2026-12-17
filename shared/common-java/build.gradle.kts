@@ -13,6 +13,7 @@ dependencies {
     api(libs.spring.boot.starter.web)
     api(libs.spring.boot.starter.validation)
     api("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+    api("io.micrometer:micrometer-registry-prometheus")
 
     compileOnly(libs.spring.boot.starter.security)
     compileOnly(libs.spring.boot.starter.oauth2.resource.server)

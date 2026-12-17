@@ -12,6 +12,7 @@ from locator_common.errors import (
     register_exception_handlers,
 )
 from locator_common.events import EventEnvelope
+from locator_common.metrics import MetricsRegistry, PrometheusMetricsMiddleware, build_metrics_router
 from locator_common.pagination import PageMetadata, PageResponse
 
 __all__ = [
@@ -21,8 +22,11 @@ __all__ = [
     "EventEnvelope",
     "FieldErrorDetail",
     "LocatorError",
+    "MetricsRegistry",
     "PageMetadata",
     "PageResponse",
+    "PrometheusMetricsMiddleware",
+    "build_metrics_router",
     "get_correlation_id",
     "get_or_generate_correlation_id",
     "register_exception_handlers",

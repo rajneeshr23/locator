@@ -90,8 +90,18 @@ public class HandoverRecommendationService {
 
     @Transactional
     public HandoverRecommendationResponse recommend(HandoverRecommendationRequest request, String bearerToken) {
+        return recommend(null, request, bearerToken);
+    }
+
+    @Transactional
+    public HandoverRecommendationResponse recommend(
+            LocatorUserPrincipal principal,
+            HandoverRecommendationRequest request,
+            String bearerToken
+    ) {
         Optional<UpstreamHandoverContextClient.DeliveryContext> deliveryOpt =
                 contextClient.fetchDelivery(request.deliveryId(), bearerToken);
+        deliveryOpt.ifPresent(ctx -> ensureDeliveryParticipant(principal, ctx));
 
         UUID effectiveDestinationId = request.destinationId() != null
                 ? request.destinationId()
@@ -265,8 +275,19 @@ public class HandoverRecommendationService {
             Double riderLongitude,
             String bearerToken
     ) {
+        return getRecommendationsForDelivery(null, deliveryId, riderLatitude, riderLongitude, bearerToken);
+    }
+
+    @Transactional
+    public HandoverRecommendationResponse getRecommendationsForDelivery(
+            LocatorUserPrincipal principal,
+            UUID deliveryId,
+            Double riderLatitude,
+            Double riderLongitude,
+            String bearerToken
+    ) {
         if (riderLatitude != null && riderLongitude != null) {
-            return recommend(new HandoverRecommendationRequest(
+            return recommend(principal, new HandoverRecommendationRequest(
                     deliveryId,
                     null,
                     null,
@@ -276,6 +297,9 @@ public class HandoverRecommendationService {
                     null
             ), bearerToken);
         }
+
+        contextClient.fetchDelivery(deliveryId, bearerToken)
+                .ifPresent(ctx -> ensureDeliveryParticipant(principal, ctx));
 
         Optional<HandoverRecommendationResponse> cached = recommendationCache.getForDelivery(deliveryId);
         if (cached.isPresent()) {
@@ -289,7 +313,7 @@ public class HandoverRecommendationService {
             return resp;
         }
 
-        return recommend(new HandoverRecommendationRequest(
+        return recommend(principal, new HandoverRecommendationRequest(
                 deliveryId, null, null, null, null, null, null
         ), bearerToken);
     }
@@ -300,9 +324,13 @@ public class HandoverRecommendationService {
             SelectHandoverPointRequest request,
             String bearerToken
     ) {
+        Optional<UpstreamHandoverContextClient.DeliveryContext> deliveryOpt =
+                contextClient.fetchDelivery(request.deliveryId(), bearerToken);
+        deliveryOpt.ifPresent(ctx -> ensureDeliveryParticipant(principal, ctx));
+
         UUID destinationId = request.destinationId();
         if (destinationId == null) {
-            destinationId = contextClient.fetchDelivery(request.deliveryId(), bearerToken)
+            destinationId = deliveryOpt
                     .map(UpstreamHandoverContextClient.DeliveryContext::destinationId)
                     .orElse(null);
         }
@@ -393,6 +421,23 @@ public class HandoverRecommendationService {
             return objectMapper.readValue(json, type);
         } catch (JsonProcessingException ex) {
             return fallback;
+        }
+    }
+
+    private static void ensureDeliveryParticipant(
+            LocatorUserPrincipal principal,
+            UpstreamHandoverContextClient.DeliveryContext delivery
+    ) {
+        if (principal == null || principal.isAdmin()) {
+            return;
+        }
+        if (delivery.customerId() == null && delivery.deliveryPartnerId() == null) {
+            return;
+        }
+        boolean matchesCustomer = delivery.customerId() != null && delivery.customerId().equals(principal.userId());
+        boolean matchesPartner = delivery.deliveryPartnerId() != null && delivery.deliveryPartnerId().equals(principal.userId());
+        if (!matchesCustomer && !matchesPartner) {
+            throw LocatorException.forbidden("FORBIDDEN_DELIVERY_ACCESS", "Caller is not a participant in delivery " + delivery.deliveryId());
         }
     }
 

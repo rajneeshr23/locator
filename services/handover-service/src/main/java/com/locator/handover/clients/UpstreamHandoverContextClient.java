@@ -39,8 +39,14 @@ public class UpstreamHandoverContextClient {
             UUID deliveryId,
             UUID destinationId,
             UUID selectedEntranceId,
-            UUID selectedHandoverPointId
-    ) {}
+            UUID selectedHandoverPointId,
+            UUID customerId,
+            UUID deliveryPartnerId
+    ) {
+        public DeliveryContext(UUID deliveryId, UUID destinationId, UUID selectedEntranceId, UUID selectedHandoverPointId) {
+            this(deliveryId, destinationId, selectedEntranceId, selectedHandoverPointId, null, null);
+        }
+    }
 
     public record DestinationContext(
             UUID destinationId,
@@ -73,7 +79,9 @@ public class UpstreamHandoverContextClient {
                     deliveryId,
                     uuidOrNull(node.path("destinationId")),
                     uuidOrNull(node.path("selectedEntranceId")),
-                    uuidOrNull(node.path("selectedHandoverPointId"))
+                    uuidOrNull(node.path("selectedHandoverPointId")),
+                    uuidOrNull(node.path("customerId")),
+                    uuidOrNull(node.path("deliveryPartnerId"))
             ));
         } catch (Exception ex) {
             log.debug("Delivery lookup failed for {}: {}", deliveryId, ex.getMessage());

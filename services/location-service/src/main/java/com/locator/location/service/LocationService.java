@@ -155,8 +155,8 @@ public class LocationService {
     }
 
     @Transactional(readOnly = true)
-    public LocationEstimateResponse getLiveDeliveryLocation(UUID deliveryId) {
-        return redisLocationStore.getDeliveryLive(deliveryId)
+    public LocationEstimateResponse getLiveDeliveryLocation(LocatorUserPrincipal principal, UUID deliveryId) {
+        LocationEstimateResponse estimate = redisLocationStore.getDeliveryLive(deliveryId)
                 .map(state -> toResponse(state, false))
                 .orElseGet(() -> locationSampleRepository.findTop50ByDeliveryIdOrderByRecordedAtDesc(deliveryId)
                         .stream()
@@ -166,14 +166,29 @@ public class LocationService {
                                 "LOCATION_NOT_FOUND",
                                 "No recent live location found for delivery " + deliveryId
                         )));
+        ensureCanReadDeliveryLocation(principal, estimate.deliveryPartnerId());
+        return estimate;
     }
 
     @Transactional(readOnly = true)
-    public List<LocationEstimateResponse> getSampledHistory(UUID deliveryId) {
-        return locationSampleRepository.findTop50ByDeliveryIdOrderByRecordedAtDesc(deliveryId)
+    public List<LocationEstimateResponse> getSampledHistory(LocatorUserPrincipal principal, UUID deliveryId) {
+        List<LocationEstimateResponse> history = locationSampleRepository.findTop50ByDeliveryIdOrderByRecordedAtDesc(deliveryId)
                 .stream()
                 .map(this::entityToResponse)
                 .toList();
+        if (!history.isEmpty()) {
+            ensureCanReadDeliveryLocation(principal, history.get(0).deliveryPartnerId());
+        }
+        return history;
+    }
+
+    private static void ensureCanReadDeliveryLocation(LocatorUserPrincipal principal, UUID deliveryPartnerId) {
+        if (principal == null || principal.isAdmin() || principal.isCustomer()) {
+            return;
+        }
+        if (deliveryPartnerId != null && !deliveryPartnerId.equals(principal.userId())) {
+            throw LocatorException.forbidden("LOCATION_FORBIDDEN", "Cannot view live location for another delivery partner");
+        }
     }
 
     private UUID resolvePartnerId(LocatorUserPrincipal principal, UUID requestedPartnerId) {

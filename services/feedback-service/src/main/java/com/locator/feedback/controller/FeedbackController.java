@@ -62,8 +62,11 @@ public class FeedbackController {
     }
 
     @GetMapping("/locations/{targetId}/summary")
-    public LocationFeedbackSummaryResponse getLocationSummary(@PathVariable UUID targetId) {
-        return feedbackService.getLocationSummary(targetId);
+    public LocationFeedbackSummaryResponse getLocationSummary(
+            @PathVariable UUID targetId,
+            @AuthenticationPrincipal LocatorUserPrincipal principal
+    ) {
+        return feedbackService.getLocationSummary(targetId, principal);
     }
 
     @GetMapping("/admin/queue")

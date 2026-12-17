@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ public class LocationController {
     }
 
     @PostMapping("/updates")
+    @PreAuthorize("hasAnyRole('DELIVERY_PARTNER','ADMIN')")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Submit single or batched partner location observations for estimation and Redis live update")
     public LocationEstimateResponse submitUpdates(
@@ -52,13 +54,19 @@ public class LocationController {
 
     @GetMapping("/deliveries/{deliveryId}/live")
     @Operation(summary = "Get the latest live estimated location and confidence for an active delivery")
-    public LocationEstimateResponse getDeliveryLive(@PathVariable UUID deliveryId) {
-        return locationService.getLiveDeliveryLocation(deliveryId);
+    public LocationEstimateResponse getDeliveryLive(
+            @AuthenticationPrincipal LocatorUserPrincipal principal,
+            @PathVariable UUID deliveryId
+    ) {
+        return locationService.getLiveDeliveryLocation(principal, deliveryId);
     }
 
     @GetMapping("/deliveries/{deliveryId}/history")
     @Operation(summary = "Get sampled location history persisted in PostgreSQL for a delivery")
-    public List<LocationEstimateResponse> getDeliveryHistory(@PathVariable UUID deliveryId) {
-        return locationService.getSampledHistory(deliveryId);
+    public List<LocationEstimateResponse> getDeliveryHistory(
+            @AuthenticationPrincipal LocatorUserPrincipal principal,
+            @PathVariable UUID deliveryId
+    ) {
+        return locationService.getSampledHistory(principal, deliveryId);
     }
 }

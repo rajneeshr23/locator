@@ -1,0 +1,1078 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong-gateway
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kong-gateway
+  template:
+    metadata:
+      labels:
+        app: kong-gateway
+    spec:
+      containers:
+        - name: kong
+          image: kong:3.8.0
+          ports:
+            - containerPort: 8000
+            - containerPort: 8001
+          env:
+            - name: KONG_DATABASE
+              value: "off"
+            - name: KONG_DECLARATIVE_CONFIG
+              value: "/kong/declarative/kong.yml"
+            - name: KONG_PROXY_ACCESS_LOG
+              value: "/dev/stdout"
+            - name: KONG_PROXY_ERROR_LOG
+              value: "/dev/stderr"
+            - name: KONG_ADMIN_LISTEN
+              value: "127.0.0.1:8001"
+          volumeMounts:
+            - name: kong-config
+              mountPath: /kong/declarative
+              readOnly: true
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            exec:
+              command: ["kong", "health"]
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          livenessProbe:
+            exec:
+              command: ["kong", "health"]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+      volumes:
+        - name: kong-config
+          configMap:
+            name: kong-declarative-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong-gateway
+  namespace: locator
+spec:
+  selector:
+    app: kong-gateway
+  ports:
+    - name: proxy
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity-service
+  template:
+    metadata:
+      labels:
+        app: identity-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: identity-service
+          image: locator/identity-service:0.1.0
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: IDENTITY_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: IDENTITY_DB_USER
+            - name: IDENTITY_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: IDENTITY_DB_PASSWORD
+            - name: JWT_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PRIVATE_KEY_PEM
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8081
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-service
+  namespace: locator
+spec:
+  selector:
+    app: identity-service
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: destination-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: destination-service
+  template:
+    metadata:
+      labels:
+        app: destination-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: destination-service
+          image: locator/destination-service:0.1.0
+          ports:
+            - containerPort: 8082
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: DESTINATION_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: DESTINATION_DB_USER
+            - name: DESTINATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: DESTINATION_DB_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8082
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8082
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: destination-service
+  namespace: locator
+spec:
+  selector:
+    app: destination-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: delivery-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: delivery-service
+  template:
+    metadata:
+      labels:
+        app: delivery-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: delivery-service
+          image: locator/delivery-service:0.1.0
+          ports:
+            - containerPort: 8083
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: DELIVERY_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: DELIVERY_DB_USER
+            - name: DELIVERY_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: DELIVERY_DB_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8083
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8083
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: delivery-service
+  namespace: locator
+spec:
+  selector:
+    app: delivery-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: 8083
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geospatial-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geospatial-service
+  template:
+    metadata:
+      labels:
+        app: geospatial-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: geospatial-service
+          image: locator/geospatial-service:0.1.0
+          ports:
+            - containerPort: 8084
+            - containerPort: 9084
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: GEOSPATIAL_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: GEOSPATIAL_DB_USER
+            - name: GEOSPATIAL_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: GEOSPATIAL_DB_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8084
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8084
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geospatial-service
+  namespace: locator
+spec:
+  selector:
+    app: geospatial-service
+  ports:
+    - name: http
+      port: 8084
+      targetPort: 8084
+    - name: grpc
+      port: 9084
+      targetPort: 9084
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: media-service
+  template:
+    metadata:
+      labels:
+        app: media-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: media-service
+          image: locator/media-service:0.1.0
+          ports:
+            - containerPort: 8085
+            - containerPort: 9085
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: MEDIA_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: MEDIA_DB_USER
+            - name: MEDIA_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: MEDIA_DB_PASSWORD
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: MINIO_ROOT_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8085
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8085
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-service
+  namespace: locator
+spec:
+  selector:
+    app: media-service
+  ports:
+    - name: http
+      port: 8085
+      targetPort: 8085
+    - name: grpc
+      port: 9085
+      targetPort: 9085
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vision-ai-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vision-ai-service
+  template:
+    metadata:
+      labels:
+        app: vision-ai-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: vision-ai-service
+          image: locator/vision-ai-service:0.1.0
+          ports:
+            - containerPort: 8086
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: VISION_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: VISION_DB_USER
+            - name: VISION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: VISION_DB_PASSWORD
+            - name: VISION_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: VISION_AI_API_KEY
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8086
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8086
+            initialDelaySeconds: 15
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vision-ai-service
+  namespace: locator
+spec:
+  selector:
+    app: vision-ai-service
+  ports:
+    - name: http
+      port: 8086
+      targetPort: 8086
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: location-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: location-service
+  template:
+    metadata:
+      labels:
+        app: location-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: location-service
+          image: locator/location-service:0.1.0
+          ports:
+            - containerPort: 8087
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: LOCATION_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: LOCATION_DB_USER
+            - name: LOCATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: LOCATION_DB_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: REDIS_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8087
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8087
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: location-service
+  namespace: locator
+spec:
+  selector:
+    app: location-service
+  ports:
+    - name: http
+      port: 8087
+      targetPort: 8087
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: navigation-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: navigation-service
+  template:
+    metadata:
+      labels:
+        app: navigation-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: navigation-service
+          image: locator/navigation-service:0.1.0
+          ports:
+            - containerPort: 8088
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: NAVIGATION_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: NAVIGATION_DB_USER
+            - name: NAVIGATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: NAVIGATION_DB_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: REDIS_PASSWORD
+            - name: MAPBOX_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: MAPBOX_ACCESS_TOKEN
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8088
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8088
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: navigation-service
+  namespace: locator
+spec:
+  selector:
+    app: navigation-service
+  ports:
+    - name: http
+      port: 8088
+      targetPort: 8088
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: handover-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: handover-service
+  template:
+    metadata:
+      labels:
+        app: handover-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: handover-service
+          image: locator/handover-service:0.1.0
+          ports:
+            - containerPort: 8089
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: HANDOVER_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: HANDOVER_DB_USER
+            - name: HANDOVER_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: HANDOVER_DB_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: REDIS_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8089
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8089
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: handover-service
+  namespace: locator
+spec:
+  selector:
+    app: handover-service
+  ports:
+    - name: http
+      port: 8089
+      targetPort: 8089
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: communication-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: communication-service
+  template:
+    metadata:
+      labels:
+        app: communication-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: communication-service
+          image: locator/communication-service:0.1.0
+          ports:
+            - containerPort: 8090
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: COMMUNICATION_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: COMMUNICATION_DB_USER
+            - name: COMMUNICATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: COMMUNICATION_DB_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8090
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8090
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: communication-service
+  namespace: locator
+spec:
+  selector:
+    app: communication-service
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: translation-ai-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: translation-ai-service
+  template:
+    metadata:
+      labels:
+        app: translation-ai-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: translation-ai-service
+          image: locator/translation-ai-service:0.1.0
+          ports:
+            - containerPort: 8091
+            - containerPort: 9091
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: TRANSLATION_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: TRANSLATION_AI_API_KEY
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "192Mi"
+            limits:
+              cpu: "400m"
+              memory: "256Mi"
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8091
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8091
+            initialDelaySeconds: 15
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: translation-ai-service
+  namespace: locator
+spec:
+  selector:
+    app: translation-ai-service
+  ports:
+    - name: http
+      port: 8091
+      targetPort: 8091
+    - name: grpc
+      port: 9091
+      targetPort: 9091
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feedback-service
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: feedback-service
+  template:
+    metadata:
+      labels:
+        app: feedback-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: feedback-service
+          image: locator/feedback-service:0.1.0
+          ports:
+            - containerPort: 8092
+          envFrom:
+            - configMapRef:
+                name: locator-config
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-Xms128m -Xmx384m"
+            - name: FEEDBACK_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: FEEDBACK_DB_USER
+            - name: FEEDBACK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: FEEDBACK_DB_PASSWORD
+            - name: JWT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: locator-secrets
+                  key: JWT_PUBLIC_KEY_PEM
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8092
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8092
+            initialDelaySeconds: 30
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feedback-service
+  namespace: locator
+spec:
+  selector:
+    app: feedback-service
+  ports:
+    - name: http
+      port: 8092
+      targetPort: 8092
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-dashboard
+  namespace: locator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: admin-dashboard
+  template:
+    metadata:
+      labels:
+        app: admin-dashboard
+    spec:
+      containers:
+        - name: admin-dashboard
+          image: locator/admin-dashboard:0.1.0
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-dashboard
+  namespace: locator
+spec:
+  selector:
+    app: admin-dashboard
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80

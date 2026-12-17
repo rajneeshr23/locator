@@ -2,9 +2,15 @@ from contextlib import asynccontextmanager
 import logging
 import sys
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 
-from locator_common import CorrelationIdMiddleware, register_exception_handlers
+from locator_common import (
+    CorrelationIdMiddleware,
+    MetricsRegistry,
+    PrometheusMetricsMiddleware,
+    build_metrics_router,
+    register_exception_handlers,
+)
 from translation_ai.config import TranslationSettings, get_settings
 from translation_ai.grpc_server import TranslationGrpcServer
 from translation_ai.providers import TranslationProvider, build_translation_provider
@@ -57,9 +63,12 @@ def create_app(
     app.state.grpc_server = grpc_server
     app.state.grpc_port = resolved_settings.translation_grpc_port
 
+    metrics_registry = MetricsRegistry(resolved_settings.service_name)
+    app.add_middleware(PrometheusMetricsMiddleware, registry=metrics_registry)
     app.add_middleware(CorrelationIdMiddleware)
     register_exception_handlers(app)
     app.include_router(translation_router)
+    app.include_router(build_metrics_router(metrics_registry))
 
     @app.get("/health", tags=["Health"])
     async def health(request: Request) -> dict[str, object]:
@@ -72,6 +81,17 @@ def create_app(
             "grpcEnabled": cfg.translation_grpc_enabled,
             "grpcPort": request.app.state.grpc_port,
         }
+
+    @app.get("/health/live", tags=["Health"])
+    async def liveness() -> dict[str, str]:
+        return {"status": "UP"}
+
+    @app.get("/health/ready", tags=["Health"])
+    async def readiness(request: Request) -> dict[str, object]:
+        cfg: TranslationSettings = request.app.state.settings
+        if cfg.translation_grpc_enabled and request.app.state.grpc_server is None:
+            raise HTTPException(status_code=503, detail="gRPC server not initialized")
+        return {"status": "UP", "service": cfg.service_name}
 
     return app
 
