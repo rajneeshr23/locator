@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/testsetup.ts","./src/__tests__/admindashboard.test.tsx","./src/components/audithistorytable.tsx","./src/components/reportdiffdrawer.tsx","./src/services/feedbackapi.ts","./src/types/feedback.ts"],"version":"5.9.3"}

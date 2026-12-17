@@ -1,0 +1,80 @@
+server:
+  port: ${FEEDBACK_SERVICE_PORT:8092}
+  shutdown: graceful
+
+spring:
+  application:
+    name: feedback-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${FEEDBACK_DB_NAME:locator_feedback}
+    username: ${FEEDBACK_DB_USER:feedback_user}
+    password: ${FEEDBACK_DB_PASSWORD:?Set FEEDBACK_DB_PASSWORD in environment}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.locator.feedback: INFO
+
+locator:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:locator-identity}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM:}
+      jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  feedback:
+    review-eligibility-threshold: ${FEEDBACK_REVIEW_THRESHOLD:2}
+    review-window-hours: ${FEEDBACK_REVIEW_WINDOW_HOURS:72}
+    geospatial-service-url: ${GEOSPATIAL_SERVICE_BASE_URL:http://localhost:8084}
+    geospatial-sync-timeout-ms: 4000
+  outbox:
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval-ms: 1000
+    batch-size: 50
+    max-retries: 10
+  kafka:
+    topics:
+      incorrect-entrance-reported: locator.feedback.incorrect-entrance.v1
+      review-eligibility-flagged: locator.feedback.review-eligibility-flagged.v1
+      location-correction-approved: locator.feedback.location-correction-approved.v1
