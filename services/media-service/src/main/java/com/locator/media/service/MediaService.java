@@ -222,7 +222,7 @@ public class MediaService {
         if (entity.getUploadStatus() != MediaUploadStatus.CONFIRMED) {
             throw LocatorException.badRequest("MEDIA_NOT_CONFIRMED", "Media upload has not been confirmed");
         }
-        MinioStorageService.PresignedUrlResult primary = minioStorageService.generateDownloadUrl(entity.getStorageKey());
+        MinioStorageService.PresignedUrlResult primary = minioStorageService.generateInternalDownloadUrl(entity.getStorageKey());
         return new InternalMediaDownloadInfo(
                 entity.getId(),
                 entity.getStorageKey(),

@@ -44,7 +44,10 @@ class OfflineOutboxSyncWorker(
 
     override suspend fun doWork(): Result {
         val db = overrideDatabaseForTests ?: OfflineDatabase.createPersistent(applicationContext)
-        val token = overrideTokenProviderForTests?.invoke() ?: ""
+        val token = overrideTokenProviderForTests?.invoke()
+            ?: applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ACCESS_TOKEN, "")
+                .orEmpty()
         val apiBaseUrl = overrideBaseUrlForTests ?: BuildConfig.LOCATOR_API_BASE_URL
 
         val engine = OfflineSyncEngine(
@@ -58,6 +61,17 @@ class OfflineOutboxSyncWorker(
     }
 
     companion object {
+        const val PREFS_NAME = "locator_offline_auth"
+        const val KEY_ACCESS_TOKEN = "access_token"
+
+        fun saveAccessToken(context: Context, token: String?) {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ACCESS_TOKEN, token.orEmpty())
+                .apply()
+        }
+
         @Volatile
         internal var overrideDatabaseForTests: OfflineDatabase? = null
 

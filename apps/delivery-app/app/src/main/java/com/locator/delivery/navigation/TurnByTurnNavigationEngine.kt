@@ -34,6 +34,7 @@ class LocatorTurnByTurnEngine(
     private val offRouteThresholdMeters: Double = 40.0,
     private val arrivalRadiusMeters: Double = 22.0,
     private val recalcCooldownMs: Long = 10_000L,
+    private val maxRecalcAccuracyMeters: Double = 60.0,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) : TurnByTurnNavigationEngine {
 
@@ -72,9 +73,10 @@ class LocatorTurnByTurnEngine(
         val arrived = distanceToTarget <= arrivalRadiusMeters
 
         val offRouteDistance = minDistanceToPolylineMeters(current, activePolyline)
+        val hasReliableFix = current.accuracyMeters <= maxRecalcAccuracyMeters
         val offRoute = !arrived && offRouteDistance > offRouteThresholdMeters
         val now = clockMs()
-        val triggerRecalc = if (offRoute && (lastRecalcTriggerMs == 0L || now - lastRecalcTriggerMs >= recalcCooldownMs)) {
+        val triggerRecalc = if (hasReliableFix && offRoute && (lastRecalcTriggerMs == 0L || now - lastRecalcTriggerMs >= recalcCooldownMs)) {
             lastRecalcTriggerMs = now
             true
         } else {

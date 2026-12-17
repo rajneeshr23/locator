@@ -352,3 +352,25 @@ async def test_grpc_translation_service_preserves_entities_end_to_end(rsa_keys):
             assert resp.provider == "mock"
     finally:
         await server.stop()
+
+
+def test_escaped_pem_newlines_lowercase_entities_and_indic_suffix_restoration(rsa_keys):
+    private_pem, public_pem = rsa_keys
+    escaped_pem = public_pem.replace("\n", "\\n")
+    token = make_access_token(private_pem)
+    app = create_app(settings=build_settings(escaped_pem))
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/translations/text",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"text": "meet at gate 3 flat 402", "sourceLanguage": "en", "targetLanguage": "hi"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "gate 3" in body["translatedText"]
+        assert "flat 402" in body["translatedText"]
+
+    preserver = EntityPreserver()
+    protected = preserver.mask("कृपया Gate 3 मिलें")
+    restored = preserver.restore_and_verify("__LOC_ENT_0__में मिलें", protected)
+    assert "Gate 3" in restored

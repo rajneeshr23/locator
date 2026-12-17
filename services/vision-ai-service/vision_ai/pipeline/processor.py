@@ -71,6 +71,8 @@ class VisionPipelineService:
 
     async def handle_reference_image_uploaded(self, raw_message: dict) -> ImageAnalysisResponse | None:
         envelope = EventEnvelope[ReferenceImageUploadedPayload].model_validate(raw_message)
+        if envelope.eventType != "ReferenceImageUploaded":
+            raise ValueError(f"Unexpected eventType for vision consumer: {envelope.eventType}")
         payload = envelope.payload
         set_correlation_id(str(envelope.correlationId))
 

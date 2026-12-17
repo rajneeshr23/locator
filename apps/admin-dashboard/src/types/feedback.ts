@@ -185,6 +185,7 @@ export interface LiveDeliveryTelemetry {
   speedMps?: number | null;
   bearingDegrees?: number | null;
   poorAccuracy: boolean;
+  sampledToHistory?: boolean;
   estimationNote?: string | null;
   recordedAt: string;
   updatedAt: string;

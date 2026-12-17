@@ -99,6 +99,7 @@ public class AccessPathEntity {
     public LineString getPathGeometry() { return pathGeometry; }
     public PathType getPathType() { return pathType; }
     public Map<String, Object> getAccessibilityMetadata() { return accessibilityMetadata; }
+    public void setAccessibilityMetadata(Map<String, Object> accessibilityMetadata) { this.accessibilityMetadata = accessibilityMetadata; }
     public VerificationStatus getVerificationStatus() { return verificationStatus; }
     public void setVerificationStatus(VerificationStatus verificationStatus) { this.verificationStatus = verificationStatus; }
 }

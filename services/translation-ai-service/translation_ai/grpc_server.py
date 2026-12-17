@@ -2,7 +2,8 @@ import logging
 
 import grpc
 
-from locator_common import LocatorError
+from locator_common import LocatorError, get_correlation_id, set_correlation_id
+from locator_common.correlation import _correlation_id_ctx
 from translation_ai.grpc_stubs import translation_service_pb2, translation_service_pb2_grpc
 from translation_ai.service import TranslationApplicationService
 
@@ -20,7 +21,11 @@ class TranslationGrpcServicer(translation_service_pb2_grpc.TranslationServiceSer
         request: translation_service_pb2.TranslateTextRequest,
         context: grpc.aio.ServicerContext,
     ) -> translation_service_pb2.TranslateTextResponse:
+        corr_token = None
         try:
+            incoming_corr = request.correlation_id.strip() if request.correlation_id else ""
+            if incoming_corr:
+                corr_token = set_correlation_id(incoming_corr)
             source = request.source_language if request.HasField("source_language") else None
             result = await self._translation_service.translate_text(
                 text=request.text,
@@ -47,6 +52,9 @@ class TranslationGrpcServicer(translation_service_pb2_grpc.TranslationServiceSer
             logger.exception("Unexpected error handling TranslateText gRPC request")
             await context.abort(grpc.StatusCode.INTERNAL, str(exc))
             raise
+        finally:
+            if corr_token is not None:
+                _correlation_id_ctx.reset(corr_token)
 
 
 class TranslationGrpcServer:

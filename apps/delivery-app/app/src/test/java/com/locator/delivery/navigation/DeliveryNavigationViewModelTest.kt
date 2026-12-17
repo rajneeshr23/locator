@@ -58,14 +58,18 @@ class DeliveryNavigationViewModelTest {
                 """.trimIndent()
             )
         )
-        // 3. GET /geospatial/buildings/{bldId}/details
+        // 3. GET /geospatial/buildings/{bldId}/details (3 entrances on one building -> route targets selected Gate 2)
         mockWebServer.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """
                 {
                   "building":{"id":"$bldId","name":"Emerald Court"},
-                  "entrances":[{"id":"$entId","buildingId":"$bldId","name":"Gate 2","entranceType":"MAIN_GATE","coordinate":{"latitude":12.9718,"longitude":77.5949,"accuracyMeters":5.0},"verificationStatus":"VERIFIED","restricted":false}],
-                  "handoverPoints":[{"id":"$hpId","buildingId":"$bldId","name":"Security Desk","pointType":"GATE_SECURITY","coordinate":{"latitude":12.9700,"longitude":77.5940,"accuracyMeters":4.0},"verificationStatus":"VERIFIED","accessible":true,"navigationInstructions":"Leave parcel with desk guard"}]
+                  "entrances":[
+                    {"id":"ent-gate-1","buildingId":"$bldId","name":"Gate 1","entranceType":"MAIN_GATE","coordinate":{"latitude":12.9715,"longitude":77.5944,"accuracyMeters":5.0},"verificationStatus":"VERIFIED","accessRestrictions":{}},
+                    {"id":"$entId","buildingId":"$bldId","name":"Gate 2","entranceType":"DELIVERY_ENTRANCE","coordinate":{"latitude":12.9718,"longitude":77.5949,"accuracyMeters":5.0},"verificationStatus":"VERIFIED","accessRestrictions":{}},
+                    {"id":"ent-gate-3","buildingId":"$bldId","name":"Gate 3","entranceType":"SECURITY_CABIN","coordinate":{"latitude":12.9722,"longitude":77.5955,"accuracyMeters":5.0},"verificationStatus":"UNVERIFIED","accessRestrictions":{}}
+                  ],
+                  "handoverPoints":[{"id":"$hpId","buildingId":"$bldId","name":"Security Desk","pointType":"SECURITY_CABIN","coordinate":{"latitude":12.9700,"longitude":77.5940,"accuracyMeters":4.0},"verificationStatus":"VERIFIED","accessibilityMetadata":{"accessible":true},"navigationInstructions":"Leave parcel with desk guard"}]
                 }
                 """.trimIndent()
             )
@@ -153,7 +157,7 @@ class DeliveryNavigationViewModelTest {
         // 7. POST /deliveries/{delId}/complete
         mockWebServer.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"id":"$delId","destinationId":"$destId","customerId":"cust-1","deliveryPartnerId":"partner-1","status":"DELIVERED","updatedAt":"2026-12-16T00:02:00Z"}"""
+                """{"id":"$delId","destinationId":"$destId","customerId":"cust-1","deliveryPartnerId":"partner-1","status":"COMPLETED","completedAt":"2026-12-16T00:02:00Z"}"""
             )
         )
 
@@ -174,6 +178,7 @@ class DeliveryNavigationViewModelTest {
 
         vm.selectAssignment(vm.uiState.value.assignments.first())
         assertEquals(DeliveryNavScreen.ENTRANCE_HANDOVER_SELECT, vm.uiState.value.currentScreen)
+        assertEquals(3, vm.uiState.value.entrances.size)
         assertEquals(entId, vm.uiState.value.selectedEntranceId)
         assertEquals(hpId, vm.uiState.value.selectedHandoverPointId)
         assertTrue(vm.uiState.value.handoverRecommendation?.customerPreferenceOverridden == true)
@@ -203,7 +208,7 @@ class DeliveryNavigationViewModelTest {
 
         vm.completeActiveDelivery("Left with desk guard")
         assertTrue(vm.uiState.value.deliveryCompleted)
-        assertEquals("DELIVERED", vm.uiState.value.selectedAssignment?.status)
+        assertEquals("COMPLETED", vm.uiState.value.selectedAssignment?.status)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

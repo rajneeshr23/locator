@@ -89,7 +89,7 @@ class OfflineSyncEngine(
                             )
                             synced++
                         }
-                        code == 409 || code == 410 || code == 422 -> {
+                        code == 409 || code == 410 || code == 422 || isTransitionConflict400(code, rawBody) -> {
                             val serverMessage = runCatching { JSONObject(rawBody).optString("message") }
                                 .getOrNull()
                                 ?.takeIf { it.isNotBlank() }
@@ -111,7 +111,7 @@ class OfflineSyncEngine(
                                 OutboxSyncStatus.FAILED
                             } else {
                                 retriesNeeded++
-                                OutboxSyncStatus.FAILED
+                                OutboxSyncStatus.PENDING
                             }
                             syncOutboxDao.updateSyncState(
                                 id = item.id,
@@ -156,5 +156,12 @@ class OfflineSyncEngine(
             retryNeededCount = retriesNeeded,
             failedCount = failed
         )
+    }
+
+    private fun isTransitionConflict400(code: Int, rawBody: String): Boolean {
+        if (code != 400 || rawBody.isBlank()) return false
+        val errCode = runCatching { JSONObject(rawBody).optString("errorCode") }.getOrNull().orEmpty()
+        return errCode.equals("INVALID_STATUS_TRANSITION", ignoreCase = true) ||
+            errCode.equals("DELIVERY_ALREADY_COMPLETED", ignoreCase = true)
     }
 }

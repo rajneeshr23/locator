@@ -368,7 +368,7 @@ class OfflineDatabaseAndSyncTest {
         assertEquals(WorkInfo.State.ENQUEUED, infos[0].state)
         assertEquals(NetworkType.CONNECTED, infos[0].constraints.requiredNetworkType)
 
-        mockWebServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"DELIVERED"}"""))
+        mockWebServer.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"COMPLETED"}"""))
 
         val worker = TestListenableWorkerBuilder<OfflineOutboxSyncWorker>(context).build()
         val result = worker.doWork()
@@ -381,6 +381,38 @@ class OfflineDatabaseAndSyncTest {
 
         val syncedRow = database.syncOutboxDao().findByIdempotencyKey(entry.idempotencyKey)
         assertEquals(OutboxSyncStatus.SYNCED.name, syncedRow?.status)
+    }
+
+    @Test
+    fun `invalid status transition 400 on handover complete moves outbox item to conflict review`() = runBlocking {
+        val manager = OfflineBundleManager(
+            database = database,
+            mapPackageManager = MapboxOfflinePackageManager(stepDelayMs = 1L),
+            photoStorageDir = photoDir,
+            baseApiUrl = mockWebServer.url("/api/v1").toString(),
+            accessTokenProvider = { "test-jwt-token" }
+        )
+        val entry = manager.queueHandoverCompleted(
+            deliveryId = "del-already-done",
+            handoverPointId = "hp-1",
+            notes = "Retry after reconnect"
+        )
+        mockWebServer.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody("""{"errorCode":"INVALID_STATUS_TRANSITION","message":"Delivery is already COMPLETED"}""")
+        )
+
+        val syncEngine = OfflineSyncEngine(
+            syncOutboxDao = database.syncOutboxDao(),
+            baseApiUrl = mockWebServer.url("/api/v1").toString(),
+            accessTokenProvider = { "test-jwt-token" }
+        )
+        val summary = syncEngine.processPendingOutbox()
+        assertEquals(1, summary.conflictCount)
+        val updated = database.syncOutboxDao().findByIdempotencyKey(entry.idempotencyKey)
+        assertEquals(OutboxSyncStatus.CONFLICT_NEEDS_REVIEW.name, updated?.status)
+        assertEquals(400, updated?.lastHttpStatus)
     }
 
     private fun sampleDestination() = DestinationDetail(

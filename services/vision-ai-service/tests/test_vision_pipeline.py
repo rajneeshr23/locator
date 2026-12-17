@@ -373,3 +373,36 @@ def test_rest_api_jwt_protection_analyze_compare_and_queries(rsa_keypair):
         comp_body = compare_res.json()
         assert 0.0 <= comp_body["similarityScore"] <= 1.0
         assert comp_body["sameLocationLikely"] is False
+
+
+def test_escaped_pem_newlines_and_non_uuid_correlation_id_header(rsa_keypair):
+    private_pem, public_pem = rsa_keypair
+    media_id = uuid4()
+    dest_id = uuid4()
+    settings = VisionSettings(
+        VISION_DB_ENABLED=False,
+        VISION_KAFKA_ENABLED=False,
+        JWT_PUBLIC_KEY_PEM=public_pem.replace("\n", "\\n"),
+    )
+    app = create_app(
+        settings=settings,
+        repository=InMemoryVisionRepository(),
+        media_client=StubMediaClient({str(media_id): make_signboard_png(blue_tint=True)}),
+    )
+    token = mint_access_token(private_pem)
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/v1/vision/analyze",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Correlation-Id": f"{uuid4()}#42",
+            },
+            json={
+                "mediaId": str(media_id),
+                "destinationId": str(dest_id),
+                "category": "ENTRANCE",
+                "descriptionHint": "Gate 2 beside Tower B",
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["status"] == "COMPLETED"

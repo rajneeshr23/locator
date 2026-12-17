@@ -106,9 +106,9 @@ export function HandoverPointSelectionScreen({
       selectedHandoverRecommendationNote: candidate.explanation ?? null,
     });
 
-    if (draft.editingDestinationId) {
+    if (draft.activeDeliveryId && draft.editingDestinationId) {
       selectHandoverMutation.mutate({
-        deliveryId: draft.editingDestinationId,
+        deliveryId: draft.activeDeliveryId,
         destinationId: draft.editingDestinationId,
         handoverPointId: candidate.id,
         overrideCustomerPreference: Boolean(recommendationsQuery.data?.customerPreferenceOverridden),
@@ -165,7 +165,9 @@ export function HandoverPointSelectionScreen({
         error={
           handoversQuery.error
             ? (handoversQuery.error as Error).message
-            : null
+            : recommendationsQuery.error
+              ? (recommendationsQuery.error as Error).message
+              : null
         }
         loadingLabel="Ranking candidate handover points..."
         onRetry={() => {

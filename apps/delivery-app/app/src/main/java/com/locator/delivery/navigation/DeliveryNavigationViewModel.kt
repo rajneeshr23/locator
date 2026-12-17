@@ -446,7 +446,7 @@ class DeliveryNavigationViewModel(
     fun markArrivedAtGate() {
         val assignment = _uiState.value.selectedAssignment ?: return
         scope.launch {
-            runCatching { repository.updateDeliveryStatus(assignment.id, "ARRIVED_AT_GATE") }
+            runCatching { repository.updateDeliveryStatus(assignment.id, "ARRIVED_AT_ENTRANCE") }
                 .onSuccess { updated ->
                     _uiState.value = _uiState.value.copy(selectedAssignment = updated)
                 }

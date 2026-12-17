@@ -192,6 +192,25 @@ public class GeospatialLookupClient {
                     String instr = node.path("instructions").asText("").trim();
                     if (!instr.isEmpty()) {
                         instructions.add(instr);
+                        continue;
+                    }
+                    JsonNode meta = node.path("accessibilityMetadata");
+                    String metaInstr = meta.path("instructions").asText("").trim();
+                    if (metaInstr.isEmpty()) {
+                        metaInstr = meta.path("notes").asText("").trim();
+                    }
+                    if (!metaInstr.isEmpty()) {
+                        instructions.add(metaInstr);
+                    } else {
+                        String pathType = node.path("pathType").asText("").trim();
+                        if (!pathType.isEmpty()) {
+                            String formatted = "Follow " + pathType.replace('_', ' ').toLowerCase() + " access path";
+                            String surface = meta.path("surface").asText("").trim();
+                            if (!surface.isEmpty()) {
+                                formatted += " (" + surface + ")";
+                            }
+                            instructions.add(formatted);
+                        }
                     }
                 }
             }

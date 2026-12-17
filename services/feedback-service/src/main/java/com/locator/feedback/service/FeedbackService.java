@@ -298,13 +298,24 @@ public class FeedbackService {
         String syncStatus = "NOT_APPLICABLE";
         if (request.decision() == FeedbackReviewStatus.VERIFIED && applyProposal) {
             String correlationId = CorrelationIdHolder.getOrGenerate();
-            syncStatus = geospatialSyncClient.syncVerifiedLocation(
-                    report.getTargetEntityType(),
-                    report.getTargetId(),
-                    trimmedReason,
-                    correlationId,
-                    rawBearerToken
-            );
+            syncStatus = (report.getProposedLatitude() != null || report.getProposedLongitude() != null || report.getProposedAccessNotes() != null)
+                    ? geospatialSyncClient.syncVerifiedLocation(
+                            report.getTargetEntityType(),
+                            report.getTargetId(),
+                            report.getProposedLatitude(),
+                            report.getProposedLongitude(),
+                            report.getProposedAccessNotes(),
+                            trimmedReason,
+                            correlationId,
+                            rawBearerToken
+                    )
+                    : geospatialSyncClient.syncVerifiedLocation(
+                            report.getTargetEntityType(),
+                            report.getTargetId(),
+                            trimmedReason,
+                            correlationId,
+                            rawBearerToken
+                    );
 
             changedFields.put("proposalApplied", true);
             changedFields.put("geospatialSyncStatus", syncStatus);

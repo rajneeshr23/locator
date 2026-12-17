@@ -13,17 +13,17 @@ class ProtectedText:
 
 _ENTITY_PATTERNS: tuple[re.Pattern[str], ...] = (
     # Gates & named gates (e.g., Gate 3, Gate #3, Gate No. 12A, North Gate, Main Gate)
-    re.compile(r"\b(?:Gate(?:\s+No\.?)?\s*#?\s*[A-Za-z0-9-]+|(?:North|South|East|West|Main|Rear|Service)\s+Gate(?:\s+#?\s*[A-Za-z0-9-]+)?)\b"),
+    re.compile(r"\b(?:Gate(?:\s+No\.?)?\s*#?\s*[A-Za-z0-9-]+|(?:North|South|East|West|Main|Rear|Service)\s+Gate(?:\s+#?\s*[A-Za-z0-9-]+)?)\b", re.IGNORECASE),
     # Towers, blocks, wings (e.g., Tower B, Tower C2, Block A, Wing 4)
-    re.compile(r"\b(?:Tower|Block|Wing|Phase)\s+#?[A-Za-z0-9-]+\b"),
+    re.compile(r"\b(?:Tower|Block|Wing|Phase)\s+#?[A-Za-z0-9-]+\b", re.IGNORECASE),
     # Flat / apartment / unit numbers (e.g., Flat 402, Apt No. 12B, Unit 304)
-    re.compile(r"\b(?:Flat|Apt|Apartment|Unit|Room)(?:\s+No\.?)?\s*#?\s*[A-Za-z0-9-]+\b"),
+    re.compile(r"\b(?:Flat|Apt|Apartment|Unit|Room)(?:\s+No\.?)?\s*#?\s*[A-Za-z0-9-]+\b", re.IGNORECASE),
     # OTP / PIN codes (e.g., OTP 4821, PIN 1234)
-    re.compile(r"\b(?:OTP|PIN)\s*[:#-]?\s*\d{4,6}\b"),
+    re.compile(r"\b(?:OTP|PIN)\s*[:#-]?\s*\d{4,6}\b", re.IGNORECASE),
     # Floor & ordinal floor instructions (e.g., 2nd floor, 3rd Floor, Floor 4, Ground Floor)
-    re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+[Ff]loor|[Ff]loor\s+\d+|Ground\s+[Ff]loor)\b"),
+    re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+Floor|Floor\s+\d+|Ground\s+Floor)\b", re.IGNORECASE),
     # Numeric distances / measurements / durations (e.g., 50m, 200 meters, 5 mins, 1.5 km)
-    re.compile(r"\b\d+(?:\.\d+)?\s*(?:m|meters|metres|km|ft|feet|mins|minutes|sec)\b"),
+    re.compile(r"\b\d+(?:\.\d+)?\s*(?:m|meters|metres|km|ft|feet|mins|minutes|sec)\b", re.IGNORECASE),
     # Multi-word landmarks, complexes, roads, pillars, sectors (e.g., Green Residency, Majestic Central, 100 Feet Road, Sector 14)
     re.compile(
         r"\b(?:\d+\s+Feet\s+(?:Road|Rd)|Sector\s+\d+[A-Za-z]?|Metro\s+Pillar\s+\d+|"
@@ -34,7 +34,7 @@ _ENTITY_PATTERNS: tuple[re.Pattern[str], ...] = (
     ),
 )
 
-_TOKEN_VARIANT_PATTERN = re.compile(r"_*\s*LOC\s*_*\s*ENT\s*_*\s*(\d+)\s*_*\b", re.IGNORECASE)
+_TOKEN_VARIANT_PATTERN = re.compile(r"_*\s*LOC\s*_*\s*ENT\s*_*\s*(\d+)\s*_*(?![A-Za-z0-9_])", re.IGNORECASE)
 
 
 class EntityPreserver:
@@ -59,17 +59,16 @@ class EntityPreserver:
         spans: list[tuple[int, int, str]] = []
 
         for entity in ordered:
-            start = 0
-            while True:
-                idx = text.find(entity, start)
-                if idx == -1:
-                    break
-                end = idx + len(entity)
+            prefix = r"\b" if entity[0].isalnum() else ""
+            suffix = r"\b" if entity[-1].isalnum() else ""
+            pattern = re.compile(f"{prefix}{re.escape(entity)}{suffix}", re.IGNORECASE)
+            for match in pattern.finditer(text):
+                idx, end = match.start(), match.end()
+                matched_text = match.group(0)
                 if not any(occupied[idx:end]):
                     for pos in range(idx, end):
                         occupied[pos] = True
-                    spans.append((idx, end, entity))
-                start = idx + 1
+                    spans.append((idx, end, matched_text))
 
         spans.sort(key=lambda item: item[0])
         if not spans:

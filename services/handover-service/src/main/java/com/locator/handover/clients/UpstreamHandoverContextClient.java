@@ -231,9 +231,18 @@ public class UpstreamHandoverContextClient {
             CoordinateDto coordDto = coord.hasNonNull("latitude") && coord.hasNonNull("longitude")
                     ? new CoordinateDto(coord.get("latitude").asDouble(), coord.get("longitude").asDouble(), null)
                     : null;
-            Boolean accessible = n.hasNonNull("accessible") ? n.get("accessible").asBoolean() : null;
-            List<String> restrictions = extractRestrictions(n.path("restrictions"));
-            boolean restricted = n.path("restricted").asBoolean(false);
+            Boolean accessible = n.hasNonNull("accessible")
+                    ? n.get("accessible").asBoolean()
+                    : extractAccessible(n.path("accessibilityMetadata"));
+            List<String> restrictions = new ArrayList<>();
+            restrictions.addAll(extractRestrictions(n.path("restrictions")));
+            restrictions.addAll(extractRestrictions(n.path("accessRestrictions")));
+            JsonNode meta = n.path("accessibilityMetadata");
+            boolean restricted = n.path("restricted").asBoolean(false)
+                    || meta.path("restricted").asBoolean(false)
+                    || !n.path("accessRestrictions").isMissingNode() && !n.path("accessRestrictions").isEmpty();
+            boolean closed = n.path("closed").asBoolean(false) || meta.path("closed").asBoolean(false);
+            boolean unsafe = n.path("unsafe").asBoolean(false) || meta.path("unsafe").asBoolean(false);
 
             out.put(id, new CandidatePointInput(
                     id,
@@ -243,8 +252,8 @@ public class UpstreamHandoverContextClient {
                     VerificationStatus.parseLenient(n.path("verificationStatus").asText()),
                     accessible,
                     restricted,
-                    n.path("closed").asBoolean(false),
-                    n.path("unsafe").asBoolean(false),
+                    closed,
+                    unsafe,
                     restrictions,
                     textOrNull(n.path("navigationInstructions"))
             ));

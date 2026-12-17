@@ -87,6 +87,7 @@ public class LandmarkEntity {
     public String getLandmarkType() { return landmarkType; }
     public String getDescription() { return description; }
     public Point getLocation() { return location; }
+    public void setLocation(Point location) { this.location = location; }
     public VerificationStatus getVerificationStatus() { return verificationStatus; }
     public void setVerificationStatus(VerificationStatus verificationStatus) { this.verificationStatus = verificationStatus; }
 }

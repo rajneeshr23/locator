@@ -28,7 +28,7 @@ def _jwk_client(jwks_uri: str) -> PyJWKClient:
 def verify_access_token(token: str, settings: VisionSettings) -> AuthenticatedUser:
     try:
         if settings.jwt_public_key_pem and settings.jwt_public_key_pem.strip():
-            signing_key = settings.jwt_public_key_pem
+            signing_key = settings.jwt_public_key_pem.strip().replace("\\n", "\n")
         elif settings.jwt_jwks_uri and settings.jwt_jwks_uri.strip():
             signing_key = _jwk_client(settings.jwt_jwks_uri).get_signing_key_from_jwt(token).key
         else:

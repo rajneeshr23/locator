@@ -953,7 +953,7 @@ private fun Last50mGuidanceCard(guidance: LastFiftyMetersGuidance) {
 private fun VerificationBadge(status: String) {
     val bg = when (status.uppercase()) {
         "VERIFIED", "COMPLETED", "DELIVERED" -> Color(0xFFDCFCE7)
-        "EN_ROUTE", "ARRIVED_AT_GATE" -> Color(0xFFDBEAFE)
+        "EN_ROUTE", "ARRIVED_AT_ENTRANCE", "ARRIVED_AT_GATE" -> Color(0xFFDBEAFE)
         "REJECTED", "CANCELLED" -> Color(0xFFFEE2E2)
         else -> Color(0xFFF3F4F6)
     }

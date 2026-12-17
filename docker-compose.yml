@@ -131,6 +131,39 @@ services:
     networks:
       - locator-net
 
+  kafka-init:
+    image: apache/kafka:3.8.1
+    container_name: locator-kafka-init
+    restart: "no"
+    mem_limit: 128m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for topic in \
+          locator.destination.created.v1 \
+          locator.destination.entrance-selected.v1 \
+          locator.delivery.assigned.v1 \
+          locator.delivery.handover-completed.v1 \
+          locator.media.reference-uploaded.v1 \
+          locator.vision.analysis-requested.v1 \
+          locator.vision.analysis-completed.v1 \
+          locator.location.partner-updated.v1 \
+          locator.navigation.route-generated.v1 \
+          locator.handover.recommended.v1 \
+          locator.handover.selected.v1 \
+          locator.communication.message-sent.v1 \
+          locator.communication.message-status.v1 \
+          locator.feedback.incorrect-entrance.v1 \
+          locator.feedback.review-eligibility-flagged.v1 \
+          locator.feedback.location-correction-approved.v1; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+    networks:
+      - locator-net
+
   minio:
     image: cgr.dev/chainguard/minio@sha256:f0c756e741c11dc1f85618403c28c39915cd5618ce41437aac80dfdfc4579d6d
     container_name: locator-minio
@@ -311,6 +344,7 @@ services:
       GEOSPATIAL_DB_USER: ${GEOSPATIAL_DB_USER:-geospatial_user}
       GEOSPATIAL_DB_PASSWORD: ${GEOSPATIAL_DB_PASSWORD:?Set GEOSPATIAL_DB_PASSWORD in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      GEOSPATIAL_KAFKA_ENABLED: "true"
       JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
       JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
       JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json

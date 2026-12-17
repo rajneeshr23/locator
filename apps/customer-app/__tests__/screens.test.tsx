@@ -4,6 +4,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { AuthScreen } from '../src/features/authentication/AuthScreen';
 import { DestinationSummaryScreen } from '../src/features/destinations/DestinationSummaryScreen';
+import { EntranceSelectionScreen } from '../src/features/destinations/EntranceSelectionScreen';
 import { MapPinSelectionScreen } from '../src/features/destinations/MapPinSelectionScreen';
 import { HandoverPointSelectionScreen } from '../src/features/handover-points/HandoverPointSelectionScreen';
 import { PhotoUploadScreen } from '../src/features/photo-upload/PhotoUploadScreen';
@@ -284,6 +285,7 @@ describe('Customer App screens', () => {
     useDestinationDraftStore.getState().patchDraft({
       buildingId: 'bld-1',
       editingDestinationId: 'dest-1',
+      activeDeliveryId: 'del-1',
       coordinate: { latitude: 12.9716, longitude: 77.5946, accuracyMeters: 5 },
     });
 
@@ -345,7 +347,7 @@ describe('Customer App screens', () => {
           text: async () =>
             JSON.stringify({
               selectionId: 'sel-1',
-              deliveryId: 'dest-1',
+              deliveryId: 'del-1',
               destinationId: 'dest-1',
               handoverPointId: 'hp-safe',
               overrideCustomerPreference: true,
@@ -369,5 +371,66 @@ describe('Customer App screens', () => {
     fireEvent.press(getByTestId('handover-card-hp-safe'));
     expect(useDestinationDraftStore.getState().preferredHandoverPointId).toBe('hp-safe');
     expect(useDestinationDraftStore.getState().selectedHandoverName).toBe('Main Security Cabin');
+  });
+
+  it('displays three entrances and selects the customer-chosen gate on EntranceSelectionScreen', async () => {
+    useDestinationDraftStore.getState().patchDraft({
+      buildingId: 'bld-green',
+      coordinate: { latitude: 12.9718, longitude: 77.6412, accuracyMeters: 5 },
+    });
+
+    globalThis.fetch = jest.fn(async (url: RequestInfo | URL) => {
+      const target = typeof url === 'string' ? url : url.toString();
+      if (target.includes('/geospatial/buildings/bld-green/entrances')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify([
+              {
+                id: 'ent-1',
+                buildingId: 'bld-green',
+                name: 'Green Residency North Gate',
+                entranceType: 'MAIN_GATE',
+                coordinate: { latitude: 12.9721, longitude: 77.6410 },
+                verificationStatus: 'VERIFIED',
+              },
+              {
+                id: 'ent-2',
+                buildingId: 'bld-green',
+                name: 'Green Residency East Delivery Gate',
+                entranceType: 'DELIVERY_ENTRANCE',
+                coordinate: { latitude: 12.9719, longitude: 77.6419 },
+                verificationStatus: 'VERIFIED',
+              },
+              {
+                id: 'ent-3',
+                buildingId: 'bld-green',
+                name: 'Green Residency South Service Gate',
+                entranceType: 'SECURITY_CABIN',
+                coordinate: { latitude: 12.9712, longitude: 77.6411 },
+                verificationStatus: 'UNVERIFIED',
+              },
+            ]),
+        };
+      }
+      throw new Error(`Unexpected fetch: ${target}`);
+    }) as unknown as typeof fetch;
+
+    const { getByTestId, getByText } = renderWithQuery(
+      <EntranceSelectionScreen navigation={mockNavigation} route={{} as never} />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Green Residency North Gate')).toBeTruthy();
+      expect(getByText('Green Residency East Delivery Gate')).toBeTruthy();
+      expect(getByText('Green Residency South Service Gate')).toBeTruthy();
+    });
+
+    fireEvent.press(getByTestId('entrance-card-ent-2'));
+    expect(useDestinationDraftStore.getState().preferredEntranceId).toBe('ent-2');
+    expect(useDestinationDraftStore.getState().selectedEntranceName).toBe(
+      'Green Residency East Delivery Gate',
+    );
   });
 });

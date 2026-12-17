@@ -4,6 +4,7 @@ import { Coordinate, Destination, LocalReferencePhoto, VerificationStatus } from
 
 export interface DestinationDraft {
   editingDestinationId: string | null;
+  activeDeliveryId: string | null;
   coordinate: Coordinate;
   name: string;
   address: string;
@@ -31,6 +32,7 @@ interface DestinationDraftState extends DestinationDraft {
 
 const initialDraft = (): DestinationDraft => ({
   editingDestinationId: null,
+  activeDeliveryId: null,
   coordinate: { ...appConfig.defaultCoordinate },
   name: '',
   address: '',
@@ -58,6 +60,7 @@ export const useDestinationDraftStore = create<DestinationDraftState>((set) => (
   loadFromDestination: (dest: Destination) =>
     set({
       editingDestinationId: dest.id,
+      activeDeliveryId: null,
       coordinate: { ...dest.coordinate },
       name: dest.name,
       address: dest.address,

@@ -236,6 +236,64 @@ class NavigationServiceAndProviderUnitTest {
                 .hasMessageContaining("MAPBOX_ACCESS_TOKEN");
     }
 
+    @Test
+    void routesToCustomerSelectedEntranceAmongThreeEntrances() {
+        UUID destinationId = UUID.randomUUID();
+        UUID buildingId = UUID.randomUUID();
+        UUID selectedEntranceId = UUID.randomUUID();
+
+        when(destinationLookupClient.fetchDestination(destinationId, null)).thenReturn(Optional.of(
+                new DestinationLookupClient.DestinationDetails(
+                        destinationId,
+                        buildingId,
+                        "Green Residency",
+                        "Tower B",
+                        "4",
+                        "402",
+                        "Opposite East Gate",
+                        new CoordinateDto(12.9715, 77.6410, 5.0),
+                        selectedEntranceId,
+                        null
+                )
+        ));
+        when(geospatialLookupClient.resolveEntrance(selectedEntranceId, buildingId, null)).thenReturn(Optional.of(
+                new GeospatialLookupClient.EntranceResolution(
+                        selectedEntranceId,
+                        buildingId,
+                        "East Delivery Gate 2",
+                        new CoordinateDto(12.9724, 77.6426, 4.0),
+                        "VERIFIED"
+                )
+        ));
+        when(geospatialLookupClient.fetchAccessPathInstructions(buildingId, null))
+                .thenReturn(List.of("Use East Delivery Gate 2 security lane"));
+        when(routeRepository.save(any(NavigationRouteEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NavigationService service = buildService(
+                new NavigationProperties("mock", "", "https://api.mapbox.com/directions/v5", 300, 3000, "", "", false, "")
+        );
+
+        RouteResponse response = service.generateRoute(
+                partner,
+                new RouteRequest(
+                        UUID.randomUUID(),
+                        new CoordinateDto(12.9680, 77.6380, 6.0),
+                        null,
+                        destinationId,
+                        selectedEntranceId,
+                        null,
+                        TravelProfile.TWO_WHEELER,
+                        true
+                ),
+                null
+        );
+
+        assertThat(response.targetEntranceId()).isEqualTo(selectedEntranceId);
+        assertThat(response.destination().latitude()).isEqualTo(12.9724);
+        assertThat(response.destination().longitude()).isEqualTo(77.6426);
+        assertThat(response.lastFiftyMetersGuidance().entranceName()).isEqualTo("East Delivery Gate 2");
+    }
+
     private NavigationService buildService(NavigationProperties props) {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         NavigationProviderRegistry registry = new NavigationProviderRegistry(List.of(new MockNavigationProvider()), props);

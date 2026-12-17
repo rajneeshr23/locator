@@ -94,24 +94,45 @@ $customerId = $customerAuth.user.id
 $partnerId = $partnerAuth.user.id
 Write-Host "[OK] Authenticated Customer ($customerId), Partner ($partnerId), and Admin" -ForegroundColor Green
 
-Write-Host "`n=== Step 2: Geospatial Building/Entrance/Handover & Destination ===" -ForegroundColor Cyan
+Write-Host "`n=== Step 2: Geospatial Building, 3 Entrances, Handover Points (including Restricted) & Destination ===" -ForegroundColor Cyan
 $building = Invoke-LocatorJson -Method Post -Path "/geospatial/buildings" -Token $customerToken -Body @{
     name     = "Emerald Court $runSuffix"
     address  = "100 Feet Road, Indiranagar, Bengaluru"
     category = "APARTMENT_COMPLEX"
     centroid = @{ latitude = 12.9718; longitude = 77.6412 }
 }
+$entranceGate1 = Invoke-LocatorJson -Method Post -Path "/geospatial/entrances" -Token $customerToken -Body @{
+    buildingId   = $building.id
+    name         = "Gate 1"
+    entranceType = "MAIN_GATE"
+    coordinate   = @{ latitude = 12.9716; longitude = 77.6410 }
+}
+$entranceGate2 = Invoke-LocatorJson -Method Post -Path "/geospatial/entrances" -Token $customerToken -Body @{
+    buildingId   = $building.id
+    name         = "Gate 2"
+    entranceType = "PEDESTRIAN_GATE"
+    coordinate   = @{ latitude = 12.9718; longitude = 77.6419 }
+}
 $entrance = Invoke-LocatorJson -Method Post -Path "/geospatial/entrances" -Token $customerToken -Body @{
     buildingId   = $building.id
     name         = "Gate 3"
-    entranceType = "MAIN_GATE"
+    entranceType = "DELIVERY_ENTRANCE"
     coordinate   = @{ latitude = 12.9720; longitude = 77.6414 }
+}
+$restrictedHandover = Invoke-LocatorJson -Method Post -Path "/geospatial/handover-points" -Token $customerToken -Body @{
+    buildingId            = $building.id
+    name                  = "Closed Service Bay"
+    pointType             = "DELIVERY_BAY"
+    coordinate            = @{ latitude = 12.9719; longitude = 77.6413 }
+    accessibilityMetadata = @{ accessible = $false; restricted = $true; closed = $true }
+    navigationInstructions = "Locked after 6 PM"
 }
 $handover = Invoke-LocatorJson -Method Post -Path "/geospatial/handover-points" -Token $customerToken -Body @{
     buildingId             = $building.id
     name                   = "Gate 3 Security Cabin"
     pointType              = "SECURITY_CABIN"
     coordinate             = @{ latitude = 12.97205; longitude = 77.64145 }
+    accessibilityMetadata  = @{ accessible = $true }
     navigationInstructions = "Leave parcel with security supervisor at Gate 3"
 }
 if ($entrance.verificationStatus -ne "UNVERIFIED") {
@@ -128,9 +149,9 @@ $destination = Invoke-LocatorJson -Method Post -Path "/destinations" -Token $cus
     landmarkNotes            = "Opposite Metro Pillar 12"
     coordinate               = @{ latitude = 12.9719; longitude = 77.6413; accuracyMeters = 5.0 }
     preferredEntranceId      = $entrance.id
-    preferredHandoverPointId = $handover.id
+    preferredHandoverPointId = $restrictedHandover.id
 }
-Write-Host "[OK] Created Building ($($building.id)), Entrance ($($entrance.id)), Handover ($($handover.id)), Destination ($($destination.id))" -ForegroundColor Green
+Write-Host "[OK] Created Building ($($building.id)), 3 Entrances (selected=$($entrance.id)), Handovers (valid=$($handover.id), restricted=$($restrictedHandover.id)), Destination ($($destination.id))" -ForegroundColor Green
 
 Write-Host "`n=== Step 3: Media Presigned Upload -> MinIO PUT -> Confirm -> Vision AI ===" -ForegroundColor Cyan
 # Minimal valid 1x1 RGB JPEG binary
@@ -171,12 +192,17 @@ if (-not $visionAnalysis) {
 }
 Write-Host "[OK] Vision AI analysis available (status=$($visionAnalysis.status))" -ForegroundColor Green
 
-Write-Host "`n=== Step 4: Delivery Assignment, Handover Recommendation, Telemetry & Routing ===" -ForegroundColor Cyan
+Write-Host "`n=== Step 4: Delivery Assignment, Partner Photo Retrieval, Handover Override, Degraded Telemetry & Entrance Routing ===" -ForegroundColor Cyan
 $delivery = Invoke-LocatorJson -Method Post -Path "/deliveries" -Token $customerToken -Body @{
     customerId              = $customerId
     deliveryPartnerId       = $partnerId
     destinationId           = $destination.id
     selectedHandoverPointId = $handover.id
+}
+$partnerDeliveries = Invoke-LocatorJson -Method Get -Path "/deliveries" -Token $partnerToken
+$partnerMediaUrls = Invoke-LocatorJson -Method Get -Path "/media/$($confirmedMedia.id)/url" -Token $partnerToken
+if (-not $partnerMediaUrls.downloadUrl) {
+    throw "Partner could not retrieve confirmed media download URL"
 }
 $recommendation = Invoke-LocatorJson -Method Post -Path "/handover/recommendations" -Token $partnerToken -Body @{
     deliveryId               = $delivery.id
@@ -184,13 +210,17 @@ $recommendation = Invoke-LocatorJson -Method Post -Path "/handover/recommendatio
     buildingId               = $building.id
     riderCoordinate          = @{ latitude = 12.9700; longitude = 77.6390 }
     destinationCoordinate    = @{ latitude = 12.9719; longitude = 77.6413 }
-    customerPreferredPointId = $handover.id
+    customerPreferredPointId = $restrictedHandover.id
+}
+if (-not $recommendation.customerPreferenceOverridden) {
+    throw "Expected restricted handover preference to be overridden with explanation"
 }
 $selectedHandover = Invoke-LocatorJson -Method Post -Path "/handover/select" -Token $partnerToken -Body @{
     deliveryId                 = $delivery.id
     destinationId              = $destination.id
     handoverPointId            = $recommendation.recommendedHandoverPointId
-    overrideCustomerPreference = $false
+    overrideCustomerPreference = [bool]$recommendation.customerPreferenceOverridden
+    reason                     = $recommendation.overrideReason
 }
 $telemetry = Invoke-LocatorJson -Method Post -Path "/locations/updates" -Token $partnerToken -Body @{
     deliveryId   = $delivery.id
@@ -200,7 +230,14 @@ $telemetry = Invoke-LocatorJson -Method Post -Path "/locations/updates" -Token $
             coordinate     = @{ latitude = 12.9705; longitude = 77.6398; accuracyMeters = 7.5 }
             speedMps       = 6.0
             bearingDegrees = 45.0
-            source         = "GPS"
+            source         = "GNSS"
+            recordedAt     = [DateTime]::UtcNow.AddSeconds(-2).ToString("o")
+        },
+        @{
+            coordinate     = @{ latitude = 12.9745; longitude = 77.6450; accuracyMeters = 140.0 }
+            speedMps       = 6.0
+            bearingDegrees = 45.0
+            source         = "GNSS"
             recordedAt     = [DateTime]::UtcNow.ToString("o")
         }
     )
@@ -209,14 +246,17 @@ $liveTelemetry = Invoke-LocatorJson -Method Get -Path "/locations/deliveries/$($
 $route = Invoke-LocatorJson -Method Post -Path "/navigation/routes" -Token $partnerToken -Body @{
     deliveryId            = $delivery.id
     origin                = @{ latitude = 12.9705; longitude = 77.6398 }
-    destination           = @{ latitude = 12.97205; longitude = 77.64145 }
+    destination           = @{ latitude = 12.9720; longitude = 77.6414 }
     destinationId         = $destination.id
     targetEntranceId      = $entrance.id
-    targetHandoverPointId = $handover.id
+    targetHandoverPointId = $recommendation.recommendedHandoverPointId
     profile               = "TWO_WHEELER"
     includeAlternatives   = $true
 }
-Write-Host "[OK] Delivery=$($delivery.id), Handover=$($selectedHandover.handoverPointId), TelemetryMode=$($liveTelemetry.estimationMode), RouteDistance=$($route.distanceMeters)m" -ForegroundColor Green
+if ($route.targetEntranceId -ne $entrance.id) {
+    throw "Expected route targetEntranceId=$($entrance.id), got $($route.targetEntranceId)"
+}
+Write-Host "[OK] PartnerDeliveries=$($partnerDeliveries.items.Count), HandoverOverride=$($recommendation.customerPreferenceOverridden), TelemetryMode=$($liveTelemetry.estimationMode) (poorAccuracy=$($liveTelemetry.poorAccuracy)), RouteEntrance=$($route.targetEntranceId)" -ForegroundColor Green
 
 Write-Host "`n=== Step 5: Multilingual Customer <-> Partner Communication ===" -ForegroundColor Cyan
 $conversation = Invoke-LocatorJson -Method Post -Path "/communications/conversations" -Token $customerToken -Body @{
@@ -254,6 +294,9 @@ $report1 = Invoke-LocatorJson -Method Post -Path "/feedback/reports" -Token $cus
         proposedLongitude  = 77.6415
         proposedAccessNotes = "Gate 3 Security Cabin Entry"
     }
+}
+if ($report1.reviewStatus -eq "VERIFIED") {
+    throw "Single feedback report must NEVER be auto-verified"
 }
 $report2 = Invoke-LocatorJson -Method Post -Path "/feedback/reports" -Token $partnerToken -Body @{
     entranceId     = $entrance.id

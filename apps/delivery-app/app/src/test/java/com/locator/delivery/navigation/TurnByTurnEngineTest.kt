@@ -66,4 +66,45 @@ class TurnByTurnEngineTest {
         assertTrue(arrived.progress.arrivedAtTarget)
         assertEquals(0.0, arrived.progress.remainingDistanceMeters, 0.01)
     }
+
+    @Test
+    fun `degraded GPS accuracy suppresses aggressive off-route recalculation until accurate fix returns`() {
+        var nowMs = 1_797_400_100_000L
+        val engine = LocatorTurnByTurnEngine(
+            offRouteThresholdMeters = 40.0,
+            arrivalRadiusMeters = 25.0,
+            recalcCooldownMs = 10_000L,
+            maxRecalcAccuracyMeters = 60.0,
+            clockMs = { nowMs }
+        )
+
+        val route = NavigationRoute(
+            id = "route-gps-guard",
+            deliveryId = "del-2",
+            destinationId = "dest-2",
+            targetEntranceId = "ent-2",
+            targetHandoverPointId = "hp-2",
+            provider = "mock",
+            profile = TravelProfile.TWO_WHEELER,
+            origin = CoordinateSample(12.9700, 77.5900, 5.0),
+            destination = CoordinateSample(12.9700, 77.5940, 5.0),
+            distanceMeters = 434.0,
+            durationSeconds = 48L,
+            encodedPolyline = "",
+            instructions = listOf("Head east", "Arrive at Gate 2"),
+            steps = emptyList(),
+            alternatives = emptyList()
+        )
+        engine.startNavigation(route)
+
+        // Poor GPS spike (~110m off-route with 125m uncertainty) must NOT trigger recalculation
+        val noisyTick = engine.updateLocation(CoordinateSample(12.9710, 77.5920, accuracyMeters = 125.0))
+        assertTrue(noisyTick.progress.offRouteDetected)
+        assertFalse(noisyTick.shouldRecalculate)
+
+        // Once reliable GPS fix returns off-route (8m accuracy), recalculation is allowed
+        val accurateOffRoute = engine.updateLocation(CoordinateSample(12.9710, 77.5920, accuracyMeters = 8.0))
+        assertTrue(accurateOffRoute.progress.offRouteDetected)
+        assertTrue(accurateOffRoute.shouldRecalculate)
+    }
 }

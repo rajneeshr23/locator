@@ -166,7 +166,10 @@ class FeedbackServiceUnitTest {
         assertThat(moreInfo.reviewStatus()).isEqualTo(FeedbackReviewStatus.NEEDS_MORE_INFORMATION);
         assertThat(moreInfo.proposalApplied()).isFalse();
 
-        when(geospatialSyncClient.syncVerifiedLocation(eq("ENTRANCE"), eq(targetId), any(), any(), eq("admin-jwt")))
+        when(geospatialSyncClient.syncVerifiedLocation(
+                eq("ENTRANCE"), eq(targetId),
+                eq(12.9705), eq(77.5906), eq("Main road security gate"),
+                any(), any(), eq("admin-jwt")))
                 .thenReturn("APPLIED");
 
         FeedbackReportResponse verified = service.reviewReport(

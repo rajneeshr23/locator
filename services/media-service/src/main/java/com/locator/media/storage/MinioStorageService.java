@@ -3,6 +3,8 @@ package com.locator.media.storage;
 import com.locator.common.error.LocatorException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -39,6 +41,7 @@ public class MinioStorageService {
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
+    private final S3Presigner internalS3Presigner;
     private final StorageProperties storageProperties;
     private final AtomicBoolean bucketChecked = new AtomicBoolean(false);
 
@@ -47,8 +50,19 @@ public class MinioStorageService {
             S3Presigner s3Presigner,
             StorageProperties storageProperties
     ) {
+        this(s3Client, s3Presigner, s3Presigner, storageProperties);
+    }
+
+    @Autowired
+    public MinioStorageService(
+            S3Client s3Client,
+            S3Presigner s3Presigner,
+            @Qualifier("internalS3Presigner") S3Presigner internalS3Presigner,
+            StorageProperties storageProperties
+    ) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
+        this.internalS3Presigner = internalS3Presigner;
         this.storageProperties = storageProperties;
     }
 
@@ -73,13 +87,21 @@ public class MinioStorageService {
     }
 
     public PresignedUrlResult generateDownloadUrl(String storageKey) {
+        return generateDownloadUrlWithPresigner(s3Presigner, storageKey);
+    }
+
+    public PresignedUrlResult generateInternalDownloadUrl(String storageKey) {
+        return generateDownloadUrlWithPresigner(internalS3Presigner, storageKey);
+    }
+
+    private PresignedUrlResult generateDownloadUrlWithPresigner(S3Presigner presigner, String storageKey) {
         Duration ttl = Duration.ofSeconds(storageProperties.presignTtlSeconds());
         Instant expiresAt = Instant.now().plus(ttl);
         GetObjectRequest getRequest = GetObjectRequest.builder()
                 .bucket(storageProperties.bucket())
                 .key(storageKey)
                 .build();
-        PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(
+        PresignedGetObjectRequest presigned = presigner.presignGetObject(
                 GetObjectPresignRequest.builder()
                         .signatureDuration(ttl)
                         .getObjectRequest(getRequest)

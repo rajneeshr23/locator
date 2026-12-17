@@ -91,4 +91,7 @@ class KafkaPipelineWorker:
         except Exception as exc:
             logger.error("Discarding unparseable Kafka message: %s", exc)
             return
-        await self._pipeline.handle_reference_image_uploaded(payload)
+        try:
+            await self._pipeline.handle_reference_image_uploaded(payload)
+        except Exception as exc:
+            logger.error("Discarding invalid ReferenceImageUploaded message: %s", exc)

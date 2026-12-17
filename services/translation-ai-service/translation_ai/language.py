@@ -100,7 +100,8 @@ def detect_script_and_language(text: str) -> LanguageDetection:
             code_switching=latin > 0,
         )
     if dominant_script == "devanagari":
-        is_marathi = any(hint in text for hint in _MARATHI_DEVANAGARI_HINTS)
+        devanagari_tokens = set(re.findall(r"[\u0900-\u097F]+", text))
+        is_marathi = bool(devanagari_tokens & _MARATHI_DEVANAGARI_HINTS)
         return LanguageDetection(
             language="mr" if is_marathi else "hi",
             confidence=round(min(0.99, 0.75 + 0.24 * (devanagari / total)), 2),

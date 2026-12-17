@@ -16,6 +16,9 @@
         android:label="Locator Delivery"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true">
+        <activity
+            android:name=".navigation.DeliveryNavigationActivity"
+            android:exported="false" />
         <service
             android:name=".location.DeliveryTrackingForegroundService"
             android:exported="false"

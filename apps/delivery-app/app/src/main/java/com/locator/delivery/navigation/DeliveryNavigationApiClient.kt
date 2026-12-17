@@ -106,6 +106,9 @@ class DeliveryNavigationApiClient(
         val entrances = (0 until entrancesArr.length()).map { i ->
             val e = entrancesArr.getJSONObject(i)
             val c = e.getJSONObject("coordinate")
+            val restrictionsObj = e.optJSONObject("accessRestrictions")
+            val isRestricted = e.optBoolean("restricted", false) ||
+                (restrictionsObj != null && restrictionsObj.length() > 0 && restrictionsObj.optBoolean("restricted", true))
             EntranceOption(
                 id = e.getString("id"),
                 buildingId = e.optString("buildingId", buildingId),
@@ -113,21 +116,30 @@ class DeliveryNavigationApiClient(
                 entranceType = e.optString("entranceType", "MAIN_GATE"),
                 coordinate = CoordinateSample(c.getDouble("latitude"), c.getDouble("longitude"), c.optDouble("accuracyMeters", 5.0)),
                 verificationStatus = e.optString("verificationStatus", "UNVERIFIED"),
-                restricted = e.optBoolean("restricted", false)
+                restricted = isRestricted
             )
         }
 
         val handovers = (0 until handoversArr.length()).map { i ->
             val h = handoversArr.getJSONObject(i)
             val c = h.getJSONObject("coordinate")
+            val meta = h.optJSONObject("accessibilityMetadata")
+            val isAccessible = if (h.has("accessible") && !h.isNull("accessible")) {
+                h.optBoolean("accessible", true)
+            } else {
+                (meta?.optBoolean("accessible", true) ?: true) &&
+                    !(meta?.optBoolean("restricted", false) ?: false) &&
+                    !(meta?.optBoolean("closed", false) ?: false) &&
+                    !(meta?.optBoolean("unsafe", false) ?: false)
+            }
             HandoverPointOption(
                 id = h.getString("id"),
                 buildingId = h.optString("buildingId", buildingId),
                 name = h.getString("name"),
-                pointType = h.optString("pointType", "GATE_SECURITY"),
+                pointType = h.optString("pointType", "SECURITY_CABIN"),
                 coordinate = CoordinateSample(c.getDouble("latitude"), c.getDouble("longitude"), c.optDouble("accuracyMeters", 5.0)),
                 verificationStatus = h.optString("verificationStatus", "UNVERIFIED"),
-                accessible = h.optBoolean("accessible", true),
+                accessible = isAccessible,
                 navigationInstructions = h.optNullableString("navigationInstructions")
             )
         }
@@ -281,7 +293,7 @@ class DeliveryNavigationApiClient(
 
     override suspend fun completeDelivery(deliveryId: String, handoverNote: String?): DeliveryAssignment =
         withContext(ioDispatcher) {
-            val payload = JSONObject()
+            val payload = JSONObject().put("confirmedManually", true)
             if (!handoverNote.isNullOrBlank()) {
                 payload.put("notes", handoverNote)
             }
@@ -326,7 +338,10 @@ class DeliveryNavigationApiClient(
         status = obj.getString("status"),
         selectedEntranceId = obj.optNullableString("selectedEntranceId"),
         selectedHandoverPointId = obj.optNullableString("selectedHandoverPointId"),
-        updatedAt = obj.optString("updatedAt", "")
+        updatedAt = obj.optString(
+            "updatedAt",
+            obj.optString("completedAt", obj.optString("createdAt", ""))
+        )
     )
 
     private fun parseRoute(obj: JSONObject): NavigationRoute {

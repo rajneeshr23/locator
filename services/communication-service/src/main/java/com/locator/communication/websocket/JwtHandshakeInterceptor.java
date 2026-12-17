@@ -67,10 +67,13 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
         if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return auth.substring(7).trim();
         }
-        String queryToken = UriComponentsBuilder.fromUri(request.getURI())
+        var queryParams = UriComponentsBuilder.fromUri(request.getURI())
                 .build()
-                .getQueryParams()
-                .getFirst("token");
+                .getQueryParams();
+        String queryToken = queryParams.getFirst("token");
+        if (queryToken == null || queryToken.isBlank()) {
+            queryToken = queryParams.getFirst("jwt");
+        }
         if (queryToken != null && !queryToken.isBlank()) {
             return queryToken.trim();
         }

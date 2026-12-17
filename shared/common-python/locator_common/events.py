@@ -1,12 +1,26 @@
 from datetime import datetime, timezone
 from typing import Generic, TypeVar
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import BaseModel, Field
 
 from locator_common.correlation import get_or_generate_correlation_id
 
 T = TypeVar("T")
+
+
+def _coerce_uuid(raw: str) -> UUID:
+    candidate = raw.strip()
+    if "#" in candidate:
+        prefix = candidate.split("#", 1)[0]
+        try:
+            return UUID(prefix)
+        except ValueError:
+            pass
+    try:
+        return UUID(candidate)
+    except ValueError:
+        return uuid5(NAMESPACE_URL, candidate)
 
 
 class EventEnvelope(BaseModel, Generic[T]):
@@ -30,7 +44,7 @@ class EventEnvelope(BaseModel, Generic[T]):
         payload: T,
         correlation_id: UUID | None = None,
     ) -> "EventEnvelope[T]":
-        resolved_corr = correlation_id or UUID(get_or_generate_correlation_id())
+        resolved_corr = correlation_id or _coerce_uuid(get_or_generate_correlation_id())
         return cls(
             eventId=uuid4(),
             eventType=event_type,

@@ -194,7 +194,7 @@ class GeospatialServiceIntegrationTest {
                                 """.formatted(newEntranceId)))
                 .andExpect(status().isForbidden());
 
-        // Admin verifies -> VERIFIED + audit record
+        // Admin verifies -> VERIFIED + audit record + optional correction coordinate update
         mockMvc.perform(patch("/api/v1/geospatial/verifications")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -203,12 +203,22 @@ class GeospatialServiceIntegrationTest {
                                   "entityType": "ENTRANCE",
                                   "entityId": "%s",
                                   "status": "VERIFIED",
-                                  "reason": "Confirmed on-site coordinates"
+                                  "reason": "Confirmed on-site coordinates",
+                                  "proposedLatitude": 12.9125,
+                                  "proposedLongitude": 77.6449,
+                                  "proposedAccessNotes": "Use South Gate service lane"
                                 }
                                 """.formatted(newEntranceId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.previousStatus").value("UNVERIFIED"))
                 .andExpect(jsonPath("$.newStatus").value("VERIFIED"));
+
+        mockMvc.perform(get("/api/v1/geospatial/buildings/{buildingId}/entrances", newBuildingId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].coordinate.latitude").value(12.9125))
+                .andExpect(jsonPath("$[0].coordinate.longitude").value(77.6449))
+                .andExpect(jsonPath("$[0].accessibilityMetadata.verifiedAccessNotes").value("Use South Gate service lane"));
 
         // Non-admin geometry edit resets VERIFIED -> PENDING_REVIEW
         mockMvc.perform(put("/api/v1/geospatial/entrances/{id}", newEntranceId)

@@ -232,7 +232,7 @@ class OfflineBundleManager(
     ): SyncOutboxEntity = withContext(ioDispatcher) {
         val now = clockMs()
         val idempotencyKey = deterministicUuid("complete:$deliveryId")
-        val payload = JSONObject()
+        val payload = JSONObject().put("confirmedManually", true)
         handoverPointId?.let { payload.put("handoverPointId", it) }
         notes?.takeIf { it.isNotBlank() }?.let { payload.put("notes", it) }
 
@@ -485,7 +485,7 @@ class OfflineBundleManager(
             .toString()
             .toRequestBody(jsonMediaType)
         val req = Request.Builder()
-            .url(baseApiUrl.trimEnd('/') + "/translation/text")
+            .url(baseApiUrl.trimEnd('/') + "/translations/text")
             .header("Authorization", "Bearer $token")
             .post(body)
             .build()

@@ -4,8 +4,10 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -32,12 +34,26 @@ public class MediaConfig {
     }
 
     @Bean
+    @Primary
     public S3Presigner s3Presigner(StorageProperties props) {
         String presignEndpoint = (props.publicEndpoint() != null && !props.publicEndpoint().isBlank())
                 ? props.publicEndpoint()
                 : props.endpoint();
         return S3Presigner.builder()
                 .endpointOverride(URI.create(presignEndpoint))
+                .region(Region.of(props.region()))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(props.accessKey(), props.secretKey())))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(true)
+                        .build())
+                .build();
+    }
+
+    @Bean("internalS3Presigner")
+    public S3Presigner internalS3Presigner(StorageProperties props) {
+        return S3Presigner.builder()
+                .endpointOverride(URI.create(props.endpoint()))
                 .region(Region.of(props.region()))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(props.accessKey(), props.secretKey())))

@@ -199,6 +199,8 @@ export interface BuildingDetails {
   building: Building;
   entrances: Entrance[];
   handoverPoints: HandoverPoint[];
+  landmarks?: Array<{ id: string; name: string; landmarkType: string; description?: string | null; coordinate: Coordinate }>;
+  accessPaths?: Array<{ id: string; pathType: string; accessibilityMetadata?: Record<string, unknown> }>;
 }
 
 export interface GeofenceCheckResult {
@@ -226,6 +228,7 @@ export interface MediaMetadataResponse {
   analysisStatus: string;
   downloadUrl?: string | null;
   thumbnailUrl?: string | null;
+  expiresAt?: string | null;
   urlExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -260,6 +263,7 @@ export interface RankedHandoverCandidate {
   restrictions: string[];
   navigationInstructions?: string | null;
   explanation: string;
+  scoreBreakdown?: Record<string, number>;
 }
 
 export interface ExcludedHandoverCandidate {
@@ -370,6 +374,9 @@ export interface DeliverySummaryItem {
   destinationId: string;
   customerId: string;
   deliveryPartnerId: string;
+  selectedHandoverPointId?: string | null;
   status: string;
-  updatedAt: string;
+  createdAt?: string;
+  completedAt?: string | null;
+  updatedAt?: string;
 }
