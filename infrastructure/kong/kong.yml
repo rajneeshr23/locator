@@ -17,9 +17,12 @@ plugins:
   - name: cors
     config:
       origins:
+        - "http://localhost:5173"
         - "http://localhost:3000"
         - "http://localhost:8080"
         - "http://localhost:19006"
+        - "http://10.0.2.2:8000"
+        - "http://10.0.2.2:8081"
       methods:
         - GET
         - POST
@@ -32,10 +35,17 @@ plugins:
         - Content-Type
         - X-Correlation-Id
         - Idempotency-Key
+        - X-Idempotency-Key
       exposed_headers:
         - X-Correlation-Id
       credentials: true
       max_age: 3600
+
+  - name: rate-limiting
+    config:
+      minute: 600
+      policy: local
+      hide_client_headers: false
 
 # BEGIN LOCATOR_JWT_CONSUMERS
 consumers:
@@ -278,3 +288,77 @@ services:
               claims_to_verify:
                 - exp
         # END LOCATOR_JWT_ROUTE_PLUGIN
+
+  # Health endpoints proxied for Admin Dashboard System Health Overview
+  - name: identity-health
+    url: http://host.docker.internal:8081/actuator/health
+    routes:
+      - name: identity-health-route
+        strip_path: true
+        paths: ["/api/v1/health/identity"]
+  - name: destination-health
+    url: http://host.docker.internal:8082/actuator/health
+    routes:
+      - name: destination-health-route
+        strip_path: true
+        paths: ["/api/v1/health/destination"]
+  - name: delivery-health
+    url: http://host.docker.internal:8083/actuator/health
+    routes:
+      - name: delivery-health-route
+        strip_path: true
+        paths: ["/api/v1/health/delivery"]
+  - name: geospatial-health
+    url: http://host.docker.internal:8084/actuator/health
+    routes:
+      - name: geospatial-health-route
+        strip_path: true
+        paths: ["/api/v1/health/geospatial"]
+  - name: media-health
+    url: http://host.docker.internal:8085/actuator/health
+    routes:
+      - name: media-health-route
+        strip_path: true
+        paths: ["/api/v1/health/media"]
+  - name: vision-health
+    url: http://host.docker.internal:8086/health
+    routes:
+      - name: vision-health-route
+        strip_path: true
+        paths: ["/api/v1/health/vision"]
+  - name: location-health
+    url: http://host.docker.internal:8087/actuator/health
+    routes:
+      - name: location-health-route
+        strip_path: true
+        paths: ["/api/v1/health/location"]
+  - name: navigation-health
+    url: http://host.docker.internal:8088/actuator/health
+    routes:
+      - name: navigation-health-route
+        strip_path: true
+        paths: ["/api/v1/health/navigation"]
+  - name: handover-health
+    url: http://host.docker.internal:8089/actuator/health
+    routes:
+      - name: handover-health-route
+        strip_path: true
+        paths: ["/api/v1/health/handover"]
+  - name: communication-health
+    url: http://host.docker.internal:8090/actuator/health
+    routes:
+      - name: communication-health-route
+        strip_path: true
+        paths: ["/api/v1/health/communication"]
+  - name: translation-health
+    url: http://host.docker.internal:8091/health
+    routes:
+      - name: translation-health-route
+        strip_path: true
+        paths: ["/api/v1/health/translation"]
+  - name: feedback-health
+    url: http://host.docker.internal:8092/actuator/health
+    routes:
+      - name: feedback-health-route
+        strip_path: true
+        paths: ["/api/v1/health/feedback"]

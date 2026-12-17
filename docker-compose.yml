@@ -194,6 +194,426 @@ services:
     networks:
       - locator-net
 
+  # ==========================================================================
+  # Application Microservices & Admin Dashboard (Optional `services` Profile)
+  # Start infrastructure only: docker compose up -d
+  # Start full stack:        docker compose --profile services up -d --build
+  # ==========================================================================
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: services/identity-service/Dockerfile
+    container_name: locator-identity-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${IDENTITY_SERVICE_PORT:-8081}:8081"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      IDENTITY_SERVICE_PORT: 8081
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      IDENTITY_DB_NAME: ${IDENTITY_DB_NAME:-locator_identity}
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-identity_user}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+      ALLOW_ADMIN_SELF_REGISTRATION: ${ALLOW_ADMIN_SELF_REGISTRATION:-false}
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_KEY_ID: ${JWT_KEY_ID:-locator-rsa-1}
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  destination-service:
+    build:
+      context: .
+      dockerfile: services/destination-service/Dockerfile
+    container_name: locator-destination-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${DESTINATION_SERVICE_PORT:-8082}:8082"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      DESTINATION_SERVICE_PORT: 8082
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      DESTINATION_DB_NAME: ${DESTINATION_DB_NAME:-locator_destination}
+      DESTINATION_DB_USER: ${DESTINATION_DB_USER:-destination_user}
+      DESTINATION_DB_PASSWORD: ${DESTINATION_DB_PASSWORD:?Set DESTINATION_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  delivery-service:
+    build:
+      context: .
+      dockerfile: services/delivery-service/Dockerfile
+    container_name: locator-delivery-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${DELIVERY_SERVICE_PORT:-8083}:8083"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      DELIVERY_SERVICE_PORT: 8083
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      DELIVERY_DB_NAME: ${DELIVERY_DB_NAME:-locator_delivery}
+      DELIVERY_DB_USER: ${DELIVERY_DB_USER:-delivery_user}
+      DELIVERY_DB_PASSWORD: ${DELIVERY_DB_PASSWORD:?Set DELIVERY_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DESTINATION_SERVICE_BASE_URL: http://destination-service:8082
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  geospatial-service:
+    build:
+      context: .
+      dockerfile: services/geospatial-service/Dockerfile
+    container_name: locator-geospatial-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${GEOSPATIAL_SERVICE_PORT:-8084}:8084"
+      - "${GEOSPATIAL_GRPC_PORT:-9084}:9084"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      GEOSPATIAL_SERVICE_PORT: 8084
+      GEOSPATIAL_GRPC_PORT: 9084
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      GEOSPATIAL_DB_NAME: ${GEOSPATIAL_DB_NAME:-locator_geospatial}
+      GEOSPATIAL_DB_USER: ${GEOSPATIAL_DB_USER:-geospatial_user}
+      GEOSPATIAL_DB_PASSWORD: ${GEOSPATIAL_DB_PASSWORD:?Set GEOSPATIAL_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  media-service:
+    build:
+      context: .
+      dockerfile: services/media-service/Dockerfile
+    container_name: locator-media-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${MEDIA_SERVICE_PORT:-8085}:8085"
+      - "${MEDIA_GRPC_PORT:-9085}:9085"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      MEDIA_SERVICE_PORT: 8085
+      MEDIA_GRPC_PORT: 9085
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      MEDIA_DB_NAME: ${MEDIA_DB_NAME:-locator_media}
+      MEDIA_DB_USER: ${MEDIA_DB_USER:-media_user}
+      MEDIA_DB_PASSWORD: ${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_MEDIA_BUCKET: ${MINIO_MEDIA_BUCKET:-locator-media}
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  vision-ai-service:
+    build:
+      context: .
+      dockerfile: services/vision-ai-service/Dockerfile
+    container_name: locator-vision-ai-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 384m
+    ports:
+      - "${VISION_SERVICE_PORT:-8086}:8086"
+    environment:
+      VISION_SERVICE_PORT: 8086
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      VISION_DB_NAME: ${VISION_DB_NAME:-locator_vision}
+      VISION_DB_USER: ${VISION_DB_USER:-vision_user}
+      VISION_DB_PASSWORD: ${VISION_DB_PASSWORD:-vision_local_pw}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      VISION_KAFKA_ENABLED: "true"
+      MEDIA_GRPC_TARGET: media-service:9085
+      VISION_AI_PROVIDER: ${VISION_AI_PROVIDER:-mock}
+      VISION_AI_API_KEY: ${VISION_AI_API_KEY:-}
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  location-service:
+    build:
+      context: .
+      dockerfile: services/location-service/Dockerfile
+    container_name: locator-location-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${LOCATION_SERVICE_PORT:-8087}:8087"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      LOCATION_SERVICE_PORT: 8087
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      LOCATION_DB_NAME: ${LOCATION_DB_NAME:-locator_location}
+      LOCATION_DB_USER: ${LOCATION_DB_USER:-location_user}
+      LOCATION_DB_PASSWORD: ${LOCATION_DB_PASSWORD:?Set LOCATION_DB_PASSWORD in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  navigation-service:
+    build:
+      context: .
+      dockerfile: services/navigation-service/Dockerfile
+    container_name: locator-navigation-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${NAVIGATION_SERVICE_PORT:-8088}:8088"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      NAVIGATION_SERVICE_PORT: 8088
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      NAVIGATION_DB_NAME: ${NAVIGATION_DB_NAME:-locator_navigation}
+      NAVIGATION_DB_USER: ${NAVIGATION_DB_USER:-navigation_user}
+      NAVIGATION_DB_PASSWORD: ${NAVIGATION_DB_PASSWORD:-navigation_local_pw}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DESTINATION_SERVICE_BASE_URL: http://destination-service:8082
+      GEOSPATIAL_SERVICE_BASE_URL: http://geospatial-service:8084
+      GEOSPATIAL_GRPC_TARGET: geospatial-service:9084
+      NAVIGATION_PROVIDER: ${NAVIGATION_PROVIDER:-mock}
+      MAPBOX_ACCESS_TOKEN: ${MAPBOX_ACCESS_TOKEN:-}
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  handover-service:
+    build:
+      context: .
+      dockerfile: services/handover-service/Dockerfile
+    container_name: locator-handover-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${HANDOVER_SERVICE_PORT:-8089}:8089"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      HANDOVER_SERVICE_PORT: 8089
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      HANDOVER_DB_NAME: ${HANDOVER_DB_NAME:-locator_handover}
+      HANDOVER_DB_USER: ${HANDOVER_DB_USER:-handover_user}
+      HANDOVER_DB_PASSWORD: ${HANDOVER_DB_PASSWORD:?Set HANDOVER_DB_PASSWORD in .env}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DELIVERY_SERVICE_BASE_URL: http://delivery-service:8083
+      DESTINATION_SERVICE_BASE_URL: http://destination-service:8082
+      GEOSPATIAL_SERVICE_BASE_URL: http://geospatial-service:8084
+      GEOSPATIAL_GRPC_TARGET: geospatial-service:9084
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  communication-service:
+    build:
+      context: .
+      dockerfile: services/communication-service/Dockerfile
+    container_name: locator-communication-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${COMMUNICATION_SERVICE_PORT:-8090}:8090"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      COMMUNICATION_SERVICE_PORT: 8090
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      COMMUNICATION_DB_NAME: ${COMMUNICATION_DB_NAME:-locator_communication}
+      COMMUNICATION_DB_USER: ${COMMUNICATION_DB_USER:-communication_user}
+      COMMUNICATION_DB_PASSWORD: ${COMMUNICATION_DB_PASSWORD:?Set COMMUNICATION_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      TRANSLATION_GRPC_TARGET: translation-ai-service:9091
+      TRANSLATION_SERVICE_BASE_URL: http://translation-ai-service:8091
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  translation-ai-service:
+    build:
+      context: .
+      dockerfile: services/translation-ai-service/Dockerfile
+    container_name: locator-translation-ai-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "${TRANSLATION_SERVICE_PORT:-8091}:8091"
+      - "${TRANSLATION_GRPC_PORT:-9091}:9091"
+    environment:
+      TRANSLATION_SERVICE_PORT: 8091
+      TRANSLATION_GRPC_PORT: 9091
+      SUPPORTED_LANGUAGES: ${SUPPORTED_LANGUAGES:-en,hi,ta,te,kn,mr}
+      TRANSLATION_AI_PROVIDER: ${TRANSLATION_AI_PROVIDER:-mock}
+      TRANSLATION_AI_API_KEY: ${TRANSLATION_AI_API_KEY:-}
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    networks:
+      - locator-net
+
+  feedback-service:
+    build:
+      context: .
+      dockerfile: services/feedback-service/Dockerfile
+    container_name: locator-feedback-service
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "${FEEDBACK_SERVICE_PORT:-8092}:8092"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      FEEDBACK_SERVICE_PORT: 8092
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      FEEDBACK_DB_NAME: ${FEEDBACK_DB_NAME:-locator_feedback}
+      FEEDBACK_DB_USER: ${FEEDBACK_DB_USER:-feedback_user}
+      FEEDBACK_DB_PASSWORD: ${FEEDBACK_DB_PASSWORD:?Set FEEDBACK_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      GEOSPATIAL_SERVICE_BASE_URL: http://geospatial-service:8084
+      FEEDBACK_REVIEW_THRESHOLD: ${FEEDBACK_REVIEW_THRESHOLD:-2}
+      FEEDBACK_REVIEW_WINDOW_HOURS: ${FEEDBACK_REVIEW_WINDOW_HOURS:-72}
+      JWT_ISSUER: ${JWT_ISSUER:-locator-identity}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - locator-net
+
+  admin-dashboard:
+    build:
+      context: apps/admin-dashboard
+      dockerfile: Dockerfile
+      args:
+        VITE_LOCATOR_API_BASE_URL: ${ADMIN_API_BASE_URL:-http://localhost:8000/api/v1}
+    container_name: locator-admin-dashboard
+    profiles: ["services"]
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "${ADMIN_DASHBOARD_PORT:-5173}:80"
+    depends_on:
+      kong:
+        condition: service_healthy
+    networks:
+      - locator-net
+
 volumes:
   locator_postgres_data:
     driver: local

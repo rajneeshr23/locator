@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AuditHistoryTable } from './components/AuditHistoryTable';
+import { GeospatialExplorerView } from './components/GeospatialExplorerView';
+import { LiveDeliveriesTelemetryView } from './components/LiveDeliveriesTelemetryView';
 import { ReportDiffDrawer } from './components/ReportDiffDrawer';
+import { SystemHealthOverview } from './components/SystemHealthOverview';
 import { feedbackAdminApi } from './services/feedbackApi';
 import {
   AdminUser,
   FeedbackReport,
   FeedbackReviewStatus,
+  GeospatialEntityType,
   ReviewDecisionPayload,
+  VerificationStatus,
 } from './types/feedback';
 
 export function createDashboardQueryClient(): QueryClient {
@@ -21,7 +26,7 @@ export function createDashboardQueryClient(): QueryClient {
   });
 }
 
-type DashboardTab = 'QUEUE' | 'AUDIT';
+type DashboardTab = 'QUEUE' | 'GEOSPATIAL' | 'TELEMETRY' | 'AUDIT' | 'HEALTH';
 
 export const DashboardShell: React.FC = () => {
   const queryClient = useQueryClient();
@@ -38,6 +43,10 @@ export const DashboardShell: React.FC = () => {
   const [eligibleOnly, setEligibleOnly] = useState(false);
   const [selectedReport, setSelectedReport] = useState<FeedbackReport | null>(null);
   const [auditReportFilter, setAuditReportFilter] = useState('');
+
+  const [buildingSearch, setBuildingSearch] = useState('');
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState<string | null>(null);
 
   const queueQuery = useQuery({
     queryKey: ['feedback-queue', statusFilter, eligibleOnly, token],
@@ -58,6 +67,36 @@ export const DashboardShell: React.FC = () => {
     enabled: Boolean(token) && activeTab === 'AUDIT',
   });
 
+  const buildingsQuery = useQuery({
+    queryKey: ['geospatial-buildings', buildingSearch, token],
+    queryFn: () => feedbackAdminApi.fetchBuildings(token!, buildingSearch),
+    enabled: Boolean(token) && activeTab === 'GEOSPATIAL',
+  });
+
+  const buildingDetailsQuery = useQuery({
+    queryKey: ['geospatial-building-details', selectedBuildingId, token],
+    queryFn: () => feedbackAdminApi.fetchBuildingDetails(token!, selectedBuildingId!),
+    enabled: Boolean(token) && activeTab === 'GEOSPATIAL' && Boolean(selectedBuildingId),
+  });
+
+  const deliveriesQuery = useQuery({
+    queryKey: ['admin-deliveries', token],
+    queryFn: () => feedbackAdminApi.fetchDeliveries(token!),
+    enabled: Boolean(token) && activeTab === 'TELEMETRY',
+  });
+
+  const liveTelemetryQuery = useQuery({
+    queryKey: ['delivery-live-telemetry', selectedDeliveryId, token],
+    queryFn: () => feedbackAdminApi.fetchLiveTelemetry(token!, selectedDeliveryId!),
+    enabled: Boolean(token) && activeTab === 'TELEMETRY' && Boolean(selectedDeliveryId),
+  });
+
+  const healthQuery = useQuery({
+    queryKey: ['system-health', token],
+    queryFn: () => feedbackAdminApi.checkAllServicesHealth(),
+    enabled: Boolean(token) && activeTab === 'HEALTH',
+  });
+
   const reviewMutation = useMutation({
     mutationFn: ({ reportId, payload }: { reportId: string; payload: ReviewDecisionPayload }) =>
       feedbackAdminApi.submitReview(token!, reportId, payload),
@@ -65,6 +104,19 @@ export const DashboardShell: React.FC = () => {
       setSelectedReport(updated);
       queryClient.invalidateQueries({ queryKey: ['feedback-queue'] });
       queryClient.invalidateQueries({ queryKey: ['feedback-audit'] });
+    },
+  });
+
+  const verifyGeoMutation = useMutation({
+    mutationFn: (payload: {
+      entityType: GeospatialEntityType;
+      entityId: string;
+      status: VerificationStatus;
+      reason: string;
+    }) => feedbackAdminApi.verifyGeospatialEntity(token!, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['geospatial-buildings'] });
+      queryClient.invalidateQueries({ queryKey: ['geospatial-building-details'] });
     },
   });
 
@@ -147,10 +199,31 @@ export const DashboardShell: React.FC = () => {
           </button>
           <button
             type="button"
+            className={activeTab === 'GEOSPATIAL' ? 'btn-primary' : 'btn-secondary'}
+            onClick={() => setActiveTab('GEOSPATIAL')}
+          >
+            Geospatial &amp; Verification
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'TELEMETRY' ? 'btn-primary' : 'btn-secondary'}
+            onClick={() => setActiveTab('TELEMETRY')}
+          >
+            Deliveries &amp; Telemetry
+          </button>
+          <button
+            type="button"
             className={activeTab === 'AUDIT' ? 'btn-primary' : 'btn-secondary'}
             onClick={() => setActiveTab('AUDIT')}
           >
             Audit History
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'HEALTH' ? 'btn-primary' : 'btn-secondary'}
+            onClick={() => setActiveTab('HEALTH')}
+          >
+            System Health
           </button>
           <button
             type="button"
@@ -159,6 +232,8 @@ export const DashboardShell: React.FC = () => {
               setToken(null);
               setAdminUser(null);
               setSelectedReport(null);
+              setSelectedBuildingId(null);
+              setSelectedDeliveryId(null);
             }}
           >
             Sign Out
@@ -237,6 +312,48 @@ export const DashboardShell: React.FC = () => {
             </div>
           ) : null}
         </section>
+      ) : activeTab === 'GEOSPATIAL' ? (
+        <GeospatialExplorerView
+          buildings={buildingsQuery.data?.items ?? []}
+          selectedDetails={buildingDetailsQuery.data ?? null}
+          searchQuery={buildingSearch}
+          loading={buildingsQuery.isLoading || buildingDetailsQuery.isLoading}
+          verifying={verifyGeoMutation.isPending}
+          errorMessage={
+            buildingsQuery.isError
+              ? (buildingsQuery.error as Error).message
+              : verifyGeoMutation.isError
+                ? (verifyGeoMutation.error as Error).message
+                : null
+          }
+          onSearchChange={setBuildingSearch}
+          onSelectBuilding={setSelectedBuildingId}
+          onVerifyEntity={async (payload) => {
+            await verifyGeoMutation.mutateAsync(payload);
+          }}
+        />
+      ) : activeTab === 'TELEMETRY' ? (
+        <LiveDeliveriesTelemetryView
+          deliveries={deliveriesQuery.data?.items ?? []}
+          selectedDeliveryId={selectedDeliveryId}
+          telemetry={liveTelemetryQuery.data ?? null}
+          loadingDeliveries={deliveriesQuery.isLoading}
+          loadingTelemetry={liveTelemetryQuery.isLoading}
+          telemetryError={
+            liveTelemetryQuery.isError ? (liveTelemetryQuery.error as Error).message : null
+          }
+          onSelectDelivery={setSelectedDeliveryId}
+          onRefresh={() => {
+            deliveriesQuery.refetch();
+            if (selectedDeliveryId) liveTelemetryQuery.refetch();
+          }}
+        />
+      ) : activeTab === 'HEALTH' ? (
+        <SystemHealthOverview
+          services={healthQuery.data ?? []}
+          loading={healthQuery.isFetching}
+          onRefresh={() => healthQuery.refetch()}
+        />
       ) : (
         <AuditHistoryTable
           entries={auditQuery.data?.items ?? []}

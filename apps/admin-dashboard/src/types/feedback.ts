@@ -102,3 +102,99 @@ export interface ReviewDecisionPayload {
   reviewReason: string;
   applyCorrectionProposal: boolean;
 }
+
+export type VerificationStatus =
+  | 'UNVERIFIED'
+  | 'PENDING_REVIEW'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'STALE';
+
+export type GeospatialEntityType =
+  | 'BUILDING'
+  | 'ENTRANCE'
+  | 'HANDOVER_POINT'
+  | 'LANDMARK'
+  | 'ACCESS_PATH';
+
+export interface Coordinate {
+  latitude: number;
+  longitude: number;
+  accuracyMeters?: number | null;
+}
+
+export interface GeospatialBuilding {
+  id: string;
+  name: string;
+  address: string;
+  category: string;
+  centroid: Coordinate;
+  verificationStatus: VerificationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GeospatialEntrance {
+  id: string;
+  buildingId: string;
+  name: string;
+  entranceType: string;
+  coordinate: Coordinate;
+  verificationStatus: VerificationStatus;
+  confidenceScore: number;
+}
+
+export interface GeospatialHandoverPoint {
+  id: string;
+  buildingId: string;
+  name: string;
+  pointType: string;
+  coordinate: Coordinate;
+  navigationInstructions?: string | null;
+  verificationStatus: VerificationStatus;
+  confidenceScore: number;
+}
+
+export interface GeospatialBuildingDetails {
+  building: GeospatialBuilding;
+  entrances: GeospatialEntrance[];
+  handoverPoints: GeospatialHandoverPoint[];
+}
+
+export interface DeliveryRecord {
+  id: string;
+  customerId: string;
+  deliveryPartnerId?: string | null;
+  destinationId: string;
+  selectedHandoverPointId?: string | null;
+  status: string;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export type EstimationMode = 'GPS_FILTERED' | 'MAP_MATCHED' | 'DEAD_RECKONING';
+
+export interface LiveDeliveryTelemetry {
+  deliveryId: string;
+  deliveryPartnerId: string;
+  rawCoordinate: Coordinate;
+  estimatedCoordinate: Coordinate;
+  confidenceScore: number;
+  source: string;
+  estimationMode: EstimationMode;
+  speedMps?: number | null;
+  bearingDegrees?: number | null;
+  poorAccuracy: boolean;
+  estimationNote?: string | null;
+  recordedAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceHealthItem {
+  id: string;
+  label: string;
+  port: number;
+  status: 'UP' | 'DOWN';
+  detail: string;
+}
+
